@@ -1,6 +1,6 @@
 # The Last Outpost Workshop
 
-[Maker Tools](https://thelastoutpostworkshop.github.io/#tools), [Firmware](https://thelastoutpostworkshop.github.io/#firmware), and [About](https://thelastoutpostworkshop.github.io/#about) share a static Vue 3, TypeScript, and Tailwind app. Hash navigation works on GitHub Pages without server rewrites. The root URL and `#home` both open Maker Tools.
+[Maker Tools](https://thelastoutpostworkshop.github.io/), [Firmware](https://thelastoutpostworkshop.github.io/firmware/), and [About](https://thelastoutpostworkshop.github.io/about/) share a static Vue 3, TypeScript, and Tailwind app. Vite creates an HTML entry for each path in [src/pages.ts](src/pages.ts) so direct links and refreshes work on GitHub Pages. Existing `#home`, `#tools`, `#firmware`, and `#about` bookmarks open the corresponding clean URL.
 
 ## Local development
 

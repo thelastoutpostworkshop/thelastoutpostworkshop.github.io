@@ -1,32 +1,53 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
 import { ArrowUpRight, CircleUserRound, Cpu, Moon, Sun, Wrench } from '@lucide/vue'
 import BrandIcon from './components/BrandIcon.vue'
 import FirmwareUploader from './components/FirmwareUploader.vue'
 import MakerTools from './components/MakerTools.vue'
 import SupportButtons from './components/SupportButtons.vue'
+import { pages, type Page } from './pages'
 import { coffee, github, paypal, youtube } from './tools'
 
-const pages = [
-  { id: 'tools', title: 'Maker Tools', icon: Wrench },
-  { id: 'firmware', title: 'Firmware', icon: Cpu },
-  { id: 'about', title: 'About', icon: CircleUserRound }
-] as const
-
-const hash = ref(location.hash)
-const page = computed(() => pages.find(item => '#' + item.id === hash.value) ?? pages[0])
+const icons = { tools: Wrench, firmware: Cpu, about: CircleUserRound }
+const page = shallowRef(readPage())
 const main = ref<HTMLElement>()
 const uploading = ref(false)
 const year = new Date().getFullYear()
 
+function readPage(): Page {
+  const legacy = location.hash === '#home' ? pages[0] : pages.find(item => location.hash === '#' + item.id)
+  if (legacy) {
+    history.replaceState(history.state, '', legacy.path + location.search)
+    return legacy
+  }
+  const path = location.pathname.replace(/\/(index\.html)?$/, '') + '/'
+  return pages.find(item => item.path === path) ?? pages[0]
+}
+
 function changePage() {
-  hash.value = location.hash
+  page.value = readPage()
   main.value?.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
 
-onMounted(() => window.addEventListener('hashchange', changePage))
-onUnmounted(() => window.removeEventListener('hashchange', changePage))
+function navigate(event: MouseEvent, target: Page) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  // Keep the Vue app mounted so switching views doesn't interrupt a firmware upload.
+  if (location.pathname !== target.path || location.hash) {
+    history.pushState(null, '', target.path + location.search)
+  }
+  changePage()
+}
+
+onMounted(() => {
+  window.addEventListener('popstate', changePage)
+  window.addEventListener('hashchange', changePage)
+})
+onUnmounted(() => {
+  window.removeEventListener('popstate', changePage)
+  window.removeEventListener('hashchange', changePage)
+})
 
 const light = ref(false)
 try {
@@ -50,15 +71,15 @@ watchEffect(() => {
   <a href="#main" class="skip-link" @click.prevent="main?.focus()">Skip to content</a>
   <header class="site-header">
     <div class="container-pad header-inner">
-      <a href="#home" class="brand" aria-label="The Last Outpost Workshop home">
+      <a :href="pages[0].path" class="brand" aria-label="The Last Outpost Workshop home" @click="navigate($event, pages[0])">
         <img src="/favicon.svg" width="42" height="46" alt="" />
         <span>The Last Outpost<span class="brand-subtitle">Workshop</span></span>
       </a>
 
       <nav class="primary-nav" aria-label="Main">
-        <a v-for="item in pages" :key="item.id" :href="'#' + item.id"
+        <a v-for="item in pages" :key="item.id" :href="item.path" @click="navigate($event, item)"
           :aria-current="item === page ? 'page' : undefined">
-          <component :is="item.icon" :size="18" aria-hidden="true" />
+          <component :is="icons[item.id]" :size="18" aria-hidden="true" />
           {{ item.title }}
           <span v-if="item.id === 'firmware' && uploading" class="activity-dot" aria-label="Uploading" />
         </a>
