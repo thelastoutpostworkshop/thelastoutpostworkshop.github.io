@@ -10,14 +10,14 @@ defineProps<{ tool: Tool }>()
   <article class="tool-card panel flex min-w-0 flex-col overflow-hidden">
     <a class="tool-preview" :href="tool.tutorial" target="_blank" rel="noopener noreferrer"
       :aria-label="`Watch ${tool.title} tutorial`">
-      <img :src="`/tools/${tool.image}.webp`" width="588" height="294" alt="" loading="lazy" decoding="async" />
+      <img :src="`/tools/${tool.image}`" width="640" height="360" alt="" loading="lazy" decoding="async" />
+      <CirclePlay class="preview-play" :size="46" aria-hidden="true" />
+    </a>
+    <div class="tool-copy flex grow flex-col">
       <span class="tool-type">
         <component :is="categories[tool.category].icon" :size="14" aria-hidden="true" />
         {{ tool.label ?? categories[tool.category].label }}
       </span>
-      <CirclePlay class="preview-play" :size="46" aria-hidden="true" />
-    </a>
-    <div class="tool-copy flex grow flex-col">
       <h2>{{ tool.title }}</h2>
       <p class="mt-1.5 grow">{{ tool.description }}</p>
       <div class="tool-actions mt-5 flex flex-wrap items-center gap-2">

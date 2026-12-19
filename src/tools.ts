@@ -31,7 +31,7 @@ export const tools: Tool[] = [
   {
     title: 'ESPConnect',
     description: 'Inspect your ESP32, back up flash, manage files, and upload firmware over USB.',
-    image: 'espconnect',
+    image: 'espconnect.jpg',
     category: 'web',
     tutorial: 'https://youtu.be/-nhDKzBxHiI',
     repository: 'ESPConnect',
@@ -40,7 +40,7 @@ export const tools: Tool[] = [
   {
     title: 'ESP Pinout Explorer',
     description: 'Find GPIO functions, power pins, and wiring limits for ESP boards and modules.',
-    image: 'pinout-explorer',
+    image: 'esp-pinout-explorer.webp',
     category: 'web',
     tutorial: 'https://youtu.be/l357x8bTJg0',
     repository: 'esp-pinout-explorer',
@@ -49,7 +49,7 @@ export const tools: Tool[] = [
   {
     title: 'ESP32 Partition Builder',
     description: 'Design custom flash partitions for your ESP32 and export a ready-to-use CSV file.',
-    image: 'partition-builder',
+    image: 'partition-builder.jpg',
     category: 'web',
     tutorial: 'https://youtu.be/EuHxodrye6E',
     repository: 'ESP32PartitionBuilder',
@@ -58,7 +58,7 @@ export const tools: Tool[] = [
   {
     title: 'GPIOViewer',
     description: 'Watch ESP32 pin states change in real time as your Arduino sketch runs.',
-    image: 'gpio-viewer',
+    image: 'gpio-viewer.jpg',
     category: 'development',
     label: 'Arduino library',
     tutorial: 'https://youtu.be/UxkOosaNohU',
@@ -69,7 +69,7 @@ export const tools: Tool[] = [
   {
     title: 'Arduino Maker Workshop',
     description: 'Write, compile, and upload Arduino sketches directly from Visual Studio Code.',
-    image: 'arduino-maker-workshop',
+    image: 'arduino-maker-workshop.jpg',
     category: 'development',
     label: 'VS Code extension',
     tutorial: 'https://youtu.be/rduTUUVkzqM',
@@ -80,7 +80,7 @@ export const tools: Tool[] = [
   {
     title: 'ESP Board Vault',
     description: 'Keep a local inventory of your ESP32 boards, photos, projects, and backups.',
-    image: 'board-vault',
+    image: 'board-vault.jpg',
     category: 'desktop',
     tutorial: 'https://youtu.be/YwYP-eET9Oo',
     repository: 'ESPVault',
@@ -90,7 +90,7 @@ export const tools: Tool[] = [
   {
     title: 'Video Conversion Studio',
     description: 'Convert video and audio files for playback on ESP32 displays.',
-    image: 'video-conversion',
+    image: 'video-conversion.jpg',
     category: 'web',
     tutorial: 'https://youtu.be/bFq05qXqin0',
     repository: 'video_conversion',
@@ -99,7 +99,7 @@ export const tools: Tool[] = [
   {
     title: 'ESPImageServer',
     description: 'Generate images and videos on an NVIDIA GPU and stream them to ESP32 displays.',
-    image: 'image-server',
+    image: 'image-server.jpg',
     category: 'desktop',
     tutorial: 'https://youtu.be/4_eT38NmxBw',
     repository: 'ESPImageServer',
@@ -109,7 +109,7 @@ export const tools: Tool[] = [
   {
     title: 'Slash Compile Time',
     description: 'Speed up Arduino builds with WSL, the Arduino IDE, or VS Code and Arduino Maker Workshop.',
-    image: 'compile-time',
+    image: 'compile-time.jpg',
     category: 'guide',
     tutorial: 'https://youtu.be/7zbgSVHE4EE'
   }

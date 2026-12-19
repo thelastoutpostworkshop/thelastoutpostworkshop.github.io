@@ -359,13 +359,13 @@
     display: block;
     position: relative;
     overflow: hidden;
-    aspect-ratio: 2;
+    aspect-ratio: 16 / 9;
     background: #0a1019;
   }
 
   .tool-preview:focus-visible { outline-offset: -4px; }
-  .tool-preview img { width: 100%; height: 100%; transition: transform 240ms, opacity 180ms; }
-  .tool-preview:is(:hover, :focus-visible) img { transform: scale(1.025); opacity: 0.65; }
+  .tool-preview img { width: 100%; height: 100%; object-fit: contain; transition: opacity 180ms; }
+  .tool-preview:is(:hover, :focus-visible) img { opacity: 0.65; }
   .preview-play {
     position: absolute;
     left: 50%;
@@ -381,19 +381,13 @@
   .tool-preview:is(:hover, :focus-visible) .preview-play { opacity: 1; }
 
   .tool-type {
-    position: absolute;
-    top: 13px;
-    left: 13px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #edf3fa;
+    margin-bottom: 7px;
+    color: var(--accent);
     font-size: 0.76rem;
     font-weight: 550;
-    background: rgb(7 14 23 / 0.88);
-    border: 1px solid rgb(203 226 238 / 0.21);
-    border-radius: 6px;
-    padding: 4px 9px;
   }
 
   .tool-copy { padding: 19px 20px 20px; }
@@ -479,5 +473,4 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
-  .tool-preview:is(:hover, :focus-visible) img { transform: none; }
 }

@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-Edit the tool categories, descriptions, and links in [src/tools.ts](src/tools.ts). Each `image` names a 2:1 WebP illustration under [public/tools](public/tools). The illustrations are decorative. Follow the link to ESP Pinout Explorer for wiring information.
+Edit the tool categories, descriptions, and links in [src/tools.ts](src/tools.ts). Each `image` names a 16:9 tutorial thumbnail in [public/tools](public/tools), including its file extension.
+
+The tool thumbnails come from [ESP Pinout Explorer](https://thelastoutpostworkshop.github.io/esp-pinout-explorer/), with Pinout Explorer’s own thumbnail from [ESPConnect](https://thelastoutpostworkshop.github.io/ESPConnect/). The [Slash Compile Time](https://youtu.be/7zbgSVHE4EE) guide uses its YouTube thumbnail.
 
 ## Workshop firmware
 
