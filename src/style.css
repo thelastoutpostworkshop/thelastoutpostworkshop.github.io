@@ -161,6 +161,15 @@
 
   .button.coffee:hover { color: #1a1304; background: #ffdf97; border-color: #ffdf97; }
 
+  .button.paypal {
+    background: #e2efff;
+    border-color: #b5d5ff;
+    color: #003087;
+    font-weight: 700;
+  }
+
+  .button.paypal:hover { color: #002366; background: #cce3ff; border-color: #91bfff; }
+
   /* Workshop navigation */
   .site-header {
     background: var(--bar);
@@ -233,6 +242,7 @@
 
   .header-actions { gap: 3px; }
   .header-actions .coffee { margin-left: 13px; }
+  .header-actions .paypal { margin-left: 5px; }
   .header-actions button { margin-left: 13px; position: relative; }
   .header-actions button::before {
     content: "";
@@ -432,6 +442,11 @@
   .tool-copy p { font-size: 0.9rem; }
 }
 
+@media (max-width: 735px), (861px <= width <= 1120px) {
+  .header-actions .button { margin-left: 4px; width: 38px; padding: 0; }
+  .header-actions .button span { display: none; }
+}
+
 @media (max-width: 735px) {
   .container-pad { width: min(100% - 32px, 540px); }
   .primary-nav { justify-content: space-between; gap: 6px; margin-top: 4px; }
@@ -439,8 +454,7 @@
   .brand { font-size: 1.09rem; gap: 9px; }
   .brand img { width: 36px; }
   .brand-subtitle { font-size: 0.62rem; }
-  .header-actions .coffee { margin-left: 4px; width: 38px; padding: 0; }
-  .header-actions .coffee span, kbd { display: none; }
+  kbd { display: none; }
   .categories { gap: 7px; }
   .categories button { padding-inline: 12px; font-size: 0.82rem; gap: 6px; }
   .tool-grid { grid-template-columns: minmax(0, 1fr); }
@@ -460,6 +474,12 @@
   .tool-copy { padding: 14px; }
   .tool-actions .button { padding-inline: 7px; font-size: 0.77rem; }
   .tool-actions { gap: 6px; }
+}
+
+@media (max-width: 365px) {
+  .brand { font-size: 0.94rem; gap: 6px; }
+  .brand img { width: 28px; }
+  .header-actions :is(.button, .icon-button) { width: 34px; margin-left: 0; }
 }
 
 @container (max-width: 340px) {

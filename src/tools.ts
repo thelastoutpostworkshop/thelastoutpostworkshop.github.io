@@ -3,6 +3,7 @@ import { BookOpen, CodeXml, Globe, Monitor } from '@lucide/vue'
 export const github = 'https://github.com/thelastoutpostworkshop'
 export const youtube = 'https://www.youtube.com/@thelastoutpostworkshop'
 export const coffee = 'https://buymeacoffee.com/thelastoutpostworkshop'
+export const paypal = 'https://www.paypal.com/donate/?hosted_button_id=GF3QFYJ2BX9SA'
 const pages = 'https://thelastoutpostworkshop.github.io'
 const marketplace = 'https://marketplace.visualstudio.com/items?itemName=TheLastOutpostWorkshop.arduino-maker-workshop'
 

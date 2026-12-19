@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
-import { ArrowUpRight, CircleUserRound, Coffee, Cpu, Moon, Sun, Wrench } from '@lucide/vue'
+import { ArrowUpRight, CircleUserRound, Cpu, Moon, Sun, Wrench } from '@lucide/vue'
 import BrandIcon from './components/BrandIcon.vue'
 import FirmwareUploader from './components/FirmwareUploader.vue'
 import MakerTools from './components/MakerTools.vue'
-import { coffee, github, youtube } from './tools'
+import SupportButtons from './components/SupportButtons.vue'
+import { coffee, github, paypal, youtube } from './tools'
 
 const pages = [
   { id: 'tools', title: 'Maker Tools', icon: Wrench },
@@ -73,9 +74,7 @@ watchEffect(() => {
           <Moon v-if="light" :size="20" aria-hidden="true" />
           <Sun v-else :size="20" aria-hidden="true" />
         </button>
-        <a :href="coffee" class="button coffee" target="_blank" rel="noopener noreferrer" aria-label="Buy me a coffee">
-          <Coffee :size="17" aria-hidden="true" /> <span>Buy me a coffee</span>
-        </a>
+        <SupportButtons />
       </div>
     </div>
   </header>
@@ -104,9 +103,7 @@ watchEffect(() => {
             <a class="button" :href="github" target="_blank" rel="noopener noreferrer">
               <BrandIcon brand="github" /> GitHub
             </a>
-            <a class="button coffee" :href="coffee" target="_blank" rel="noopener noreferrer">
-              <Coffee :size="17" aria-hidden="true" /> Buy me a coffee
-            </a>
+            <SupportButtons />
           </div>
         </div>
       </div>
@@ -116,10 +113,11 @@ watchEffect(() => {
   <footer class="site-footer">
     <div class="container-pad flex flex-wrap items-center justify-between gap-x-5 gap-y-3 py-6">
       <p>© {{ year }} The Last Outpost Workshop</p>
-      <div class="flex items-center gap-6">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
         <a :href="github" target="_blank" rel="noopener noreferrer">GitHub <ArrowUpRight :size="14" /></a>
         <a :href="youtube" target="_blank" rel="noopener noreferrer">YouTube <ArrowUpRight :size="14" /></a>
-        <a :href="coffee" target="_blank" rel="noopener noreferrer">Support <ArrowUpRight :size="14" /></a>
+        <a :href="coffee" target="_blank" rel="noopener noreferrer">Buy me a coffee <ArrowUpRight :size="14" /></a>
+        <a :href="paypal" target="_blank" rel="noopener noreferrer">Donate via PayPal <ArrowUpRight :size="14" /></a>
       </div>
     </div>
   </footer>
