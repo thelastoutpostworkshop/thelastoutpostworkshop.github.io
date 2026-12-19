@@ -17,11 +17,10 @@ export default defineConfig({
         const index = bundle['index.html']
         if (index?.type !== 'asset') this.error('Missing built index.html')
         for (const page of pages) {
-          if (page.path === '/') continue
           this.emitFile({
             type: 'asset',
             fileName: page.path.slice(1) + 'index.html',
-            source: Buffer.from(index.source).toString().replace('<title>Maker Tools', '<title>' + page.title)
+            source: Buffer.from(index.source).toString().replace(/<title>[^<·]+ ·/, '<title>' + page.title + ' ·')
           })
         }
       }

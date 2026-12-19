@@ -5,7 +5,7 @@ import BrandIcon from './components/BrandIcon.vue'
 import FirmwareUploader from './components/FirmwareUploader.vue'
 import MakerTools from './components/MakerTools.vue'
 import SupportButtons from './components/SupportButtons.vue'
-import { pages, type Page } from './pages'
+import { home, pages, type Page } from './pages'
 import { coffee, github, paypal, youtube } from './tools'
 
 const icons = { tools: Wrench, firmware: Cpu, about: CircleUserRound }
@@ -15,13 +15,13 @@ const uploading = ref(false)
 const year = new Date().getFullYear()
 
 function readPage(): Page {
-  const legacy = location.hash === '#home' ? pages[0] : pages.find(item => location.hash === '#' + item.id)
+  const legacy = location.hash === '#home' ? home : pages.find(item => location.hash === '#' + item.id)
   if (legacy) {
     history.replaceState(history.state, '', legacy.path + location.search)
     return legacy
   }
   const path = location.pathname.replace(/\/(index\.html)?$/, '') + '/'
-  return pages.find(item => item.path === path) ?? pages[0]
+  return pages.find(item => item.path === path) ?? home
 }
 
 function changePage() {
@@ -71,14 +71,14 @@ watchEffect(() => {
   <a href="#main" class="skip-link" @click.prevent="main?.focus()">Skip to content</a>
   <header class="site-header">
     <div class="container-pad header-inner">
-      <a :href="pages[0].path" class="brand" aria-label="The Last Outpost Workshop home" @click="navigate($event, pages[0])">
+      <a :href="home.path" class="brand" aria-label="The Last Outpost Workshop home" @click="navigate($event, home)">
         <img src="/favicon.svg" width="42" height="46" alt="" />
         <span>The Last Outpost<span class="brand-subtitle">Workshop</span></span>
       </a>
 
       <nav class="primary-nav" aria-label="Main">
         <a v-for="item in pages" :key="item.id" :href="item.path" @click="navigate($event, item)"
-          :aria-current="item === page ? 'page' : undefined">
+          :aria-current="item.id === page.id ? 'page' : undefined">
           <component :is="icons[item.id]" :size="18" aria-hidden="true" />
           {{ item.title }}
           <span v-if="item.id === 'firmware' && uploading" class="activity-dot" aria-label="Uploading" />
