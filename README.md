@@ -1,33 +1,62 @@
-# The Last Outpost Workshop — Landing Site
+# The Last Outpost Workshop
 
-Static, mobile-first landing page for https://thelastoutpostworkshop.github.io/ built with Vue 3 + TypeScript + Tailwind CSS.
+[Maker Tools](https://thelastoutpostworkshop.github.io/#tools), [Firmware](https://thelastoutpostworkshop.github.io/#firmware), and [About](https://thelastoutpostworkshop.github.io/#about) share a static Vue 3, TypeScript, and Tailwind app. Hash navigation works on GitHub Pages without server rewrites. The root URL and `#home` both open Maker Tools.
 
-## Development
+## Local development
 
-```bash
-npm install
+Use Node.js 22.22 or a newer 22.x release and npm.
+
+```sh
+npm ci
 npm run dev
 ```
 
-## Build
+Edit the tool categories, descriptions, and links in [src/tools.ts](src/tools.ts). Each `image` names a 2:1 WebP illustration under [public/tools](public/tools). The illustrations are decorative. Follow the link to ESP Pinout Explorer for wiring information.
 
-```bash
+## Workshop firmware
+
+The [board catalog](src/boards.ts) starts empty. The uploader only offers boards with Workshop releases. It asks for a USB serial port after the user chooses a board and release, confirms the overwrite, and clicks **Upload firmware**.
+
+Use desktop Chrome or Edge with [Web Serial](https://developer.mozilla.org/en-US/docs/Web/API/Web_Serial_API) over HTTPS or localhost. The ESP flashing library and chip-specific code load on demand. The uploader checks each binary's SHA-256 digest and layout before connecting, then checks the chip family and flash capacity before writing. Two boards can share the same chip, so users still need to confirm the exact model. Back up existing data first.
+
+### Add a board or release
+
+1. Test the build on the exact board, including its flash layout. Put the published `.bin` files in a versioned directory such as `public/firmware/example-board/1.0.0/`. Everything in `public/` is public. Keep credentials out of firmware.
+2. Calculate the SHA-256 digest of each binary. For example, in PowerShell run `Get-FileHash -Algorithm SHA256 public/firmware/example-board/1.0.0/merged.bin`.
+3. Add a board object to the `boards` array in [src/boards.ts](src/boards.ts), or add an entry to an existing board's `releases`. Replace all example values with the verified build details. The [Board type](src/firmware.ts) lists the supported ESP chip family names.
+
+```ts
+{
+  id: 'example-board',
+  name: 'Example board',
+  chip: 'ESP32-S3',
+  releases: [{
+    name: 'Display demo',
+    version: '1.0.0',
+    description: 'Shows a color test pattern on the display.',
+    parts: [{
+      path: '/firmware/example-board/1.0.0/merged.bin',
+      offset: 0x0,
+      sha256: '<64 hexadecimal characters from the published binary>'
+    }]
+  }]
+}
+```
+
+Use the byte offsets from the build's flash instructions. The example assumes a merged image built for address zero. For a split build, include every required part, each with its own path, offset, and checksum. Offsets must be 4 KiB aligned and the parts must occupy separate, non-overlapping sectors. Use versioned paths with letters, digits, underscores, dots, and hyphens. The uploader accepts only same-origin files under `/firmware/`.
+
+## Tests and production build
+
+```sh
+npm test
 npm run build
 npm run preview
 ```
 
-## Deployment (GitHub Pages)
+Tests use simulated downloads and a mock ESP loader. The production build runs Vue type checking and writes the site to `dist/`. Verify the published release on a test board before offering it to users.
 
-This repository is a GitHub Pages **user site** (deployed at the domain root), so Vite is configured with the default base path (`/`).
+## GitHub Pages
 
-If you use the included GitHub Actions workflow:
+Keep Vite's base path at `/` for this user site. In **Settings → Pages**, set the deployment source to **GitHub Actions**.
 
-1. In GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**
-2. Push to `main` (or `master`) and the workflow will build and deploy `dist/`.
-
-## Notes / decisions
-
-- Icons: `lucide-vue-next` (small, tree-shakeable, consistent style).
-- HUD styling: Tailwind utility-first with a subtle grid/scanline backdrop and reusable component classes in `src/style.css`.
-- Motion: a tiny `v-reveal` directive using `IntersectionObserver`; animations are disabled under `prefers-reduced-motion`.
-
+Deployments are manual only. In **Actions → Deploy to GitHub Pages**, click **Run workflow**, select the branch to publish, and click **Run workflow** to confirm. The workflow installs dependencies, builds the site, and deploys `dist/`.
