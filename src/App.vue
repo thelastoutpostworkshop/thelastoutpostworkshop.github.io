@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
+import { defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
 import { ArrowUpRight, CircleUserRound, Cpu, Moon, Sun, Wrench } from '@lucide/vue'
 import BrandIcon from './components/BrandIcon.vue'
-import FirmwareUploader from './components/FirmwareUploader.vue'
 import MakerTools from './components/MakerTools.vue'
 import SupportButtons from './components/SupportButtons.vue'
 import { home, pages, type Page } from './pages'
 import { coffee, github, paypal, youtube } from './tools'
 
 const icons = { tools: Wrench, firmware: Cpu, about: CircleUserRound }
+const FirmwareCatalog = defineAsyncComponent(() => import('./components/FirmwareCatalog.vue'))
 const page = shallowRef(readPage())
 const main = ref<HTMLElement>()
 const uploading = ref(false)
+const unseenResult = ref(false)
 const year = new Date().getFullYear()
+
+function uploadState(busy: boolean) {
+  uploading.value = busy
+  // Keep the result (including copyable errors) if the user switched sections.
+  unseenResult.value = !busy && page.value.id !== 'firmware'
+}
 
 function readPage(): Page {
   const legacy = location.hash === '#home' ? home : pages.find(item => location.hash === '#' + item.id)
@@ -26,6 +33,7 @@ function readPage(): Page {
 
 function changePage() {
   page.value = readPage()
+  if (page.value.id === 'firmware') unseenResult.value = false
   main.value?.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
@@ -102,7 +110,8 @@ watchEffect(() => {
 
   <main id="main" ref="main" class="container-pad grow" tabindex="-1">
     <MakerTools v-show="page.id === 'tools'" :active="page.id === 'tools'" />
-    <FirmwareUploader v-show="page.id === 'firmware'" @busy="uploading = $event" />
+    <FirmwareCatalog v-if="page.id === 'firmware' || uploading || unseenResult" v-show="page.id === 'firmware'"
+      :active="page.id === 'firmware'" @busy="uploadState" />
 
     <section v-if="page.id === 'about'" aria-labelledby="about-heading">
       <header class="page-heading">

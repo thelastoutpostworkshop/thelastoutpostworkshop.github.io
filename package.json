@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "typecheck": "vue-tsc -b",
-    "test": "node --experimental-test-module-mocks --test tests/firmware.test.mjs",
+    "test": "node --experimental-test-module-mocks --test tests/firmware.test.mjs tests/catalog.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

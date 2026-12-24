@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { loadCatalog, parseCatalog } from '../src/firmwareCatalog.ts'
+
+function project(id = 'demo', version = '1.0.0', channel = 'stable') {
+  const base = '/firmware-releases/firmware/' + id + '/' + version + '/'
+  const variants = ['capacitive', 'resistive'].map((key, i) => ({
+    id: key, label: 'Display ' + key, buildId: key, identifyBy: 'Check for ' + key + ' touch.',
+    board: { id: 'same-family', name: 'Display', chip: 'ESP32-S3', flashBytes: 4194304, psram: 'OPI',
+      display: 'NV3041A', touch: i ? 'XPT2046' : 'GT911', details: { Panel: 'IPS' } }
+  }))
+  variants[0].buyLinks = { aliexpress: 'https://s.click.aliexpress.com/e/_example?ref=1' }
+  variants[0].photo = base + 'hardware/capacitive.png'
+  const builds = variants.map(({ id }) => ({
+    id,
+    parts: ['bootloader', 'partitions', 'boot_app0', 'app'].map((file, index) => ({
+      path: base + 'builds/' + id + '/' + file + '.bin', size: 1024,
+      offset: [0, 32768, 57344, 65536][index], sha256: 'f'.repeat(64)
+    }))
+  })).reverse()
+  return {
+    id, name: 'Demo', version, channel, category: 'Games', description: 'Test project',
+    preview: base + 'preview.png', previewGif: base + 'preview.gif', releaseNotes: ['First release'],
+    sourceUrl: 'https://github.com/example/demo',
+    releaseUrl: 'https://github.com/thelastoutpostworkshop/firmware-releases/releases/tag/' + id + '-v' + version,
+    preferredVariantId: 'capacitive', variants, builds
+  }
+}
+
+const catalog = (...releases) => ({ schemaVersion: 2, releases })
+
+test('matches variants by build ID within each project and version, never by array position', () => {
+  const data = [project(), project('demo', '1.1.0-rc.1', 'rc'), project('other')]
+  const projects = parseCatalog(catalog(...data))
+  assert.deepEqual(projects.map(item => item.channel), ['stable', 'rc', 'stable'])
+  for (const [index, entry] of projects.entries()) {
+    const [cap, res] = entry.choices
+    assert.equal(entry.preferredVariantId, cap.board.id)
+    assert.equal(cap.hardware.touch, 'GT911')
+    assert.equal(cap.hardware.details.Panel, 'IPS')
+    assert.equal(cap.board.flashBytes, 4194304)
+    assert.equal(cap.release, cap.board.releases[0])
+    assert.deepEqual(cap.release.parts, data[index].builds[1].parts)
+    assert.deepEqual(res.release.parts, data[index].builds[0].parts)
+    assert.equal(cap.shops[0].url, data[index].variants[0].buyLinks.aliexpress)
+    assert.deepEqual(res.shops, [])
+    assert.equal(entry.previewGif, data[index].previewGif)
+    assert.equal(entry.releaseUrl, data[index].releaseUrl)
+  }
+})
+
+test('rejects ambiguous boards, incorrect versions, cross-build assets and invalid flash metadata', () => {
+  for (const change of [
+    p => { p.channel = 'beta' },
+    p => { p.preferredVariantId = 'other' },
+    p => { p.variants[0].buildId = 'resistive' },
+    p => { p.variants[0].board.chip = 'other' },
+    p => { p.builds[0].id = 'capacitive' },
+    p => { p.builds[0].parts[0].path = p.builds[1].parts[0].path },
+    p => { p.builds[0].parts[0].path = p.builds[0].parts[0].path.replace('1.0.0', '2.0.0') },
+    p => { p.builds[0].parts[0].sha256 = 'xxx' },
+    p => { p.builds[0].parts[0].size = 32769 },
+    p => { p.builds[0].parts[1].offset = 32769 },
+    p => { p.builds[0].parts.pop() },
+    p => { p.preview = 'https://example.org/preview.png' },
+    p => { p.variants[0].photo = '/firmware-releases/other.png' }
+  ]) {
+    const row = project()
+    change(row)
+    assert.throws(() => parseCatalog(catalog(row)), /Invalid firmware catalog/, String(change))
+  }
+  assert.throws(() => parseCatalog(catalog(project(), project())), /duplicate release/)
+  assert.throws(() => parseCatalog({ schemaVersion: 1, releases: [] }), /unsupported format/)
+})
+
+test('omits unsafe external links and allows projects without a recommendation or GIF', () => {
+  const row = project()
+  delete row.preferredVariantId
+  delete row.previewGif
+  row.sourceUrl = 'https://github.com.example.org/name/repo'
+  row.releaseUrl = 'javascript:alert(1)'
+  row.variants[0].buyLinks.aliexpress = 'https://aliexpress.com@other.example.org/test'
+  const [entry] = parseCatalog(catalog(row))
+  assert.equal(entry.preferredVariantId, undefined)
+  assert.equal(entry.previewGif, undefined)
+  assert.equal(entry.sourceUrl, undefined)
+  assert.equal(entry.releaseUrl, undefined)
+  assert.deepEqual(entry.choices[0].shops, [])
+})
+
+test('loads the same-origin catalog and distinguishes an empty list from a failed request', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(catalog()))
+  assert.deepEqual(await loadCatalog(), [])
+  assert.deepEqual(request.mock.calls[0].arguments, [
+    '/firmware-releases/catalog.json', { mode: 'same-origin', redirect: 'error', cache: 'no-cache' }
+  ])
+  request.mock.mockImplementation(async () => new Response(null, { status: 404 }))
+  await assert.rejects(loadCatalog, /404/)
+})

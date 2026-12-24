@@ -1,5 +1,7 @@
 /// <reference types="w3c-web-serial" />
 import * as esp from 'tasmota-webserial-esptool'
+import type { supportedChips } from './firmwareChips'
+import type { UploadContext } from './uploadReport'
 
 const chipFamilies = {
   ESP8266: esp.CHIP_FAMILY_ESP8266,
@@ -16,33 +18,54 @@ const chipFamilies = {
   'ESP32-H4': esp.CHIP_FAMILY_ESP32H4,
   'ESP32-H21': esp.CHIP_FAMILY_ESP32H21,
   'ESP32-P4': esp.CHIP_FAMILY_ESP32P4
-}
+} satisfies Record<(typeof supportedChips)[number], number>
 
 export interface FirmwareRelease {
+  projectId?: string
   name: string
   version: string
   description?: string
-  parts: { path: string; offset: number; sha256: string }[]
+  sourceUrl?: string
+  preferredVariantId?: string
+  identifyBy?: string
+  buyLinks?: { amazon?: string; aliexpress?: string }
+  parts: { path: string; offset: number; sha256: string; size?: number }[]
 }
 
 export interface Board {
   id: string
   name: string
   chip: keyof typeof chipFamilies
+  flashBytes?: number
   releases: FirmwareRelease[]
 }
 
 const maxFlashBytes = 256 * 1024 ** 2
+const catalogPart = /^\/firmware-releases\/firmware\/([a-z0-9-]+)\/(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)\/builds\/([a-z0-9-]+)\/[\w-]+\.bin$/
+// The release skill still stages its offline simulation under /firmware/.
+const localPart = /^\/firmware\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.bin$/
 
-async function downloadRelease(release: FirmwareRelease) {
-  const images: { offset: number; data: ArrayBuffer }[] = []
+async function downloadRelease(board: Board, release: FirmwareRelease, context: UploadContext) {
+  const images: { file: string; offset: number; data: ArrayBuffer }[] = []
+  const limit = board.flashBytes ?? maxFlashBytes
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > maxFlashBytes) {
+    throw new Error('Invalid board flash capacity.')
+  }
+  const catalog = release.parts.some(part => part.path.startsWith('/firmware-releases/'))
+  for (const { path } of release.parts) {
+    if (!catalog && localPart.test(path)) continue
+    const match = catalogPart.exec(path)
+    if (!match || match[1] !== release.projectId || match[2] !== release.version || match[3] !== board.id) {
+      throw new Error('Invalid Workshop firmware path for this board and release.')
+    }
+  }
   let end = 0
   // Flash erases entire 4 KiB sectors. Keep parts in distinct sectors even for short images.
-  for (const { path, offset, sha256 } of [...release.parts].sort((a, b) => a.offset - b.offset)) {
-    if (!/^\/firmware\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.bin$/.test(path)) {
-      throw new Error('Invalid Workshop firmware path.')
-    }
-    if (!Number.isSafeInteger(offset) || offset % 4096 !== 0 || offset < end || offset >= maxFlashBytes) {
+  for (const { path, offset, sha256, size } of [...release.parts].sort((a, b) => a.offset - b.offset)) {
+    const file = path.slice(path.lastIndexOf('/') + 1)
+    context.file = file
+    context.offset = offset
+    if (!Number.isSafeInteger(offset) || offset % 4096 !== 0 || offset < end || offset >= limit) {
       throw new Error('The firmware layout contains overlapping or invalid offsets.')
     }
 
@@ -52,13 +75,17 @@ async function downloadRelease(release: FirmwareRelease) {
     if (!response.ok) throw new Error(`Could not download ${path} (HTTP ${response.status}).`)
     const data = await response.arrayBuffer()
     end = offset + data.byteLength
-    if (data.byteLength === 0 || end > maxFlashBytes) throw new Error(`Invalid firmware size for ${path}.`)
+    if (data.byteLength === 0 || end > limit || (size !== undefined && size !== data.byteLength)) {
+      throw new Error(`Invalid firmware size for ${path}.`)
+    }
 
     const hash = await crypto.subtle.digest('SHA-256', data)
     const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
     if (hex !== sha256.toLowerCase()) throw new Error(`Firmware integrity check failed for ${path}.`)
-    images.push({ offset, data })
+    images.push({ file, offset, data })
   }
+  delete context.file
+  delete context.offset
   return { images, end }
 }
 
@@ -66,50 +93,90 @@ export async function uploadFirmware(
   port: SerialPort,
   board: Board,
   release: FirmwareRelease,
-  report: (message: string, percent: number) => void
+  report: (message: string, percent: number) => void,
+  context: UploadContext = { stage: 'prepare' }
 ): Promise<void> {
-  if (!board.releases.includes(release) || !release.parts.length || !chipFamilies[board.chip]) {
+  if (!board.releases.includes(release) || !release.parts.length ||
+      !Object.hasOwn(chipFamilies, board.chip) || chipFamilies[board.chip] == null) {
     throw new Error('Choose an available Workshop release for this board.')
   }
 
   // Finish all network and integrity checks before entering the bootloader.
+  context.stage = 'download'
   report('Downloading and checking firmware…', 0)
-  const { images, end } = await downloadRelease(release)
-  report('Identifying the board…', 10)
-  let loader = await esp.connectWithPort(port, console)
-  let restartOnError = false
+  const { images, end } = await downloadRelease(board, release, context)
+  context.stage = 'connect'
+  report('Opening the USB serial port…', 10)
+  let manualReset = false
+  let loader = await esp.connectWithPort(port, {
+    // Some chips report a manual reset through the library logger only.
+    log(message, ...args) {
+      if (context.stage === 'restart' && /still in download mode.*press.*reset/i.test(message)) manualReset = true
+      console.log(message, ...args)
+    },
+    debug: console.debug,
+    error: console.error
+  })
+  let initialized = false
   try {
+    context.stage = 'identify'
+    report('Identifying the board…', 12)
     await loader.initialize()
-    restartOnError = true
+    initialized = true
+    context.detectedChip = loader.chipName ?? undefined
     if (loader.chipFamily !== chipFamilies[board.chip]) {
       throw new Error(`Detected ${loader.chipName ?? 'a different chip'}. ${board.name} requires ${board.chip}.`)
     }
+    context.stage = 'capacity'
     report('Checking flash capacity…', 15)
     loader = await loader.runStub()
+    context.detectedFlash = loader.flashSize ?? undefined
     const size = loader.flashSize?.match(/^(\d+)(KB|MB)$/)
     if (!size) throw new Error('Could not determine the flash capacity of this board.')
     const capacity = Number(size[1]) * (size[2] === 'MB' ? 1024 ** 2 : 1024)
-    if (end > capacity) throw new Error(`This release exceeds the board’s ${loader.flashSize} flash capacity.`)
+    if (end > capacity || (board.flashBytes !== undefined && capacity < board.flashBytes)) {
+      throw new Error(`This release exceeds the board’s ${loader.flashSize} flash capacity.`)
+    }
 
     const total = images.reduce((sum, image) => sum + image.data.byteLength, 0)
     let complete = 0
+    context.stage = 'write'
     report('Writing firmware…', 20)
-    restartOnError = false
-    for (const { offset, data } of images) {
+    for (const { file, offset, data } of images) {
+      context.file = file
+      context.offset = offset
       await loader.flashData(data, (written, paddedLength) => {
         const bytes = complete + data.byteLength * (written / paddedLength)
-        report('Writing firmware…', 20 + Math.round(78 * bytes / total))
+        report(`Writing ${file}…`, 20 + Math.round(78 * bytes / total))
       }, offset, true)
       complete += data.byteLength
     }
+    delete context.file
+    delete context.offset
+    context.written = true
+    context.stage = 'restart'
     report('Restarting the board…', 99)
-    await loader.hardReset(false).catch(cause => {
-      throw new Error('Firmware written. Press the board’s reset button to restart it.', { cause })
-    })
-  } finally {
-    // Exit the bootloader on a mismatch, but never boot a partially written image.
-    if (restartOnError) await loader.hardReset(false).catch(error => console.warn('Reset failed', error))
-    await loader.disconnect()
+    if (typeof loader.resetToFirmwareMode === 'function') {
+      // This releases native USB streams and checks for a stuck bootloader.
+      // The return value indicates USB re-enumeration, not whether the reset worked.
+      await loader.resetToFirmwareMode(true)
+    } else {
+      // The release skill's offline loader implements the older API.
+      await loader.hardReset(false)
+    }
+    if (manualReset) throw new Error('The board is still in download mode.')
+  } catch (error) {
+    // Preserve the first error even if recovery or closing the port also fails.
+    // Only restart the old firmware if no write has begun.
+    context.cleanupErrors = []
+    if (initialized && (context.stage === 'identify' || context.stage === 'capacity')) {
+      try { await loader.hardReset(false) } catch (resetError) { context.cleanupErrors.push(resetError) }
+    }
+    try { await loader.disconnect() } catch (closeError) { context.cleanupErrors.push(closeError) }
+    throw error
   }
-  report('Firmware uploaded.', 100)
+  context.stage = 'disconnect'
+  await loader.disconnect()
+  context.stage = 'done'
+  report('Firmware uploaded. Automatic restart requested.', 100)
 }

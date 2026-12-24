@@ -19,35 +19,27 @@ The tool thumbnails come from [ESP Pinout Explorer](https://thelastoutpostworksh
 
 ## Workshop firmware
 
-The [board catalog](src/boards.ts) starts empty. The uploader only offers boards with Workshop releases. It asks for a USB serial port after the user chooses a board and release, confirms the overwrite, and clicks **Upload firmware**.
+The [firmware page](https://thelastoutpostworkshop.github.io/firmware/) fetches the [public v2 catalog](https://thelastoutpostworkshop.github.io/firmware-releases/catalog.json) when opened. It shows stable releases first. Visitors can opt into prereleases when available, search project or board details, and start 10-second previews on demand. A preferred board is a recommendation. Every installation still requires an explicit board selection and overwrite confirmation.
 
-Use desktop Chrome or Edge with [Web Serial](https://developer.mozilla.org/en-US/docs/Web/API/Web_Serial_API) over HTTPS or localhost. The ESP flashing library and chip-specific code load on demand. The uploader checks each binary's SHA-256 digest and layout before connecting, then checks the chip family and flash capacity before writing. Two boards can share the same chip, so users still need to confirm the exact model. Back up existing data first.
+Use Chrome or Edge on a computer with Web Serial over HTTPS or localhost. Connect with a USB data cable and close serial monitors before uploading. Back up data first. A chip check cannot distinguish boards with different display or touch controllers. Compare the exact variant and identification hints before choosing a board.
 
-### Add a board or release
+### After an upload
 
-1. Test the build on the exact board, including its flash layout. Put the published `.bin` files in a versioned directory such as `public/firmware/example-board/1.0.0/`. Everything in `public/` is public. Keep credentials out of firmware.
-2. Calculate the SHA-256 digest of each binary. For example, in PowerShell run `Get-FileHash -Algorithm SHA256 public/firmware/example-board/1.0.0/merged.bin`.
-3. Add a board object to the `boards` array in [src/boards.ts](src/boards.ts), or add an entry to an existing board's `releases`. Replace all example values with the verified build details. The [Board type](src/firmware.ts) lists the supported ESP chip family names.
+The installer requests an automatic restart after all parts are written. On native USB boards the port can disappear briefly. If the firmware does not start, release BOOT and press RESET or EN once, or reconnect USB. A restart warning after a completed write does not require another upload. The installer avoids restarting a board after an interrupted write.
 
-```ts
-{
-  id: 'example-board',
-  name: 'Example board',
-  chip: 'ESP32-S3',
-  releases: [{
-    name: 'Display demo',
-    version: '1.0.0',
-    description: 'Shows a color test pattern on the display.',
-    parts: [{
-      path: '/firmware/example-board/1.0.0/merged.bin',
-      offset: 0x0,
-      sha256: '<64 hexadecimal characters from the published binary>'
-    }]
-  }]
-}
-```
+If an upload fails, review **Details for support** and choose **Copy error details**. Paste the report into a help request along with what happened on the board. If clipboard access is blocked, copy the selected text manually. The report stays in the browser until you share it. It includes the failing stage, project, board, browser, available USB vendor and product IDs, and relevant error messages. It excludes raw serial output and stack traces.
 
-Use the byte offsets from the build's flash instructions. The example assumes a merged image built for address zero. For a split build, include every required part, each with its own path, offset, and checksum. Offsets must be 4 KiB aligned and the parts must occupy separate, non-overlapping sectors. Use versioned paths with letters, digits, underscores, dots, and hyphens. The uploader accepts only same-origin files under `/firmware/`.
+### Publishing and updating firmware
+
+1. Prepare and publish with the firmware-release skill in the firmware project. Maintain the project’s `firmware-release.json` there, including labels, board identification, any store links and the optional preferred variant. Each variant has its own production build.
+2. The [firmware-releases workflow](https://github.com/thelastoutpostworkshop/firmware-releases/actions/workflows/publish-catalog.yml) generates the catalog, previews and versioned binaries. That repository handles catalog deployment independently of this website.
+3. Reload the firmware page after the catalog deployment. For a missing update, check the workflow run and the public catalog. The installer reads published metadata, including the source and help link. There is no need to edit a local board list or commit firmware here.
+
+### Installer contract
+
+[Catalog validation](src/firmwareCatalog.ts) matches each variant to its build within a project version. Only recognized GitHub, Amazon and AliExpress links are displayed. The [uploader](src/firmware.ts) requests same-origin files without redirects, validates the flash layout, sizes and SHA-256 digests before connecting, and checks the chip family and flash capacity before writing.
+
+Public firmware assets live under `/firmware-releases/firmware/<project>/<version>/`. The development and preview servers proxy `/firmware-releases/` to the live Pages site. This requires a network connection. Local development can still access real hardware, so use the offline tests for simulated uploads. The release skill’s offline simulation continues to use `/firmware/` paths.
 
 ## Tests and production build
 

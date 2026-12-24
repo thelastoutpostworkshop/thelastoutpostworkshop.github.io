@@ -6,6 +6,21 @@ import { pages } from './src/pages.ts'
 
 export default defineConfig({
   base: '/',
+  // Mirror the Pages project path in development and vite preview.
+  server: {
+    proxy: {
+      '/firmware-releases/': {
+        target: 'https://thelastoutpostworkshop.github.io',
+        changeOrigin: true,
+        configure(proxy) {
+          proxy.on('proxyReq', request => {
+            request.removeHeader('cookie')
+            request.removeHeader('authorization')
+          })
+        }
+      }
+    }
+  },
   plugins: [
     vue(),
     {
