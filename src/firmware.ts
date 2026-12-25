@@ -89,6 +89,22 @@ async function downloadRelease(board: Board, release: FirmwareRelease, context: 
   return { images, end }
 }
 
+// Check the ROM before loading the RAM stub. A native USB reset on the S3 can
+// leave that stub answering with two status bytes when the loader expects four.
+async function canResetS3FromStub(port: SerialPort, loader: esp.ESPLoader) {
+  if (loader.chipFamily !== esp.CHIP_FAMILY_ESP32S3) return false
+  try {
+    const { usbVendorId, usbProductId } = port.getInfo()
+    if (usbVendorId !== 0x303a || usbProductId !== 0x1001) return false
+    const { flags } = await loader.getSecurityInfo()
+    const secureDownloadMode = 1 << 2
+    return Number.isInteger(flags) && (flags & secureDownloadMode) === 0
+  } catch {
+    // Leave the decision to the standard reset routine if the mode is unknown.
+    return false
+  }
+}
+
 export async function uploadFirmware(
   port: SerialPort,
   board: Board,
@@ -127,6 +143,7 @@ export async function uploadFirmware(
     if (loader.chipFamily !== chipFamilies[board.chip]) {
       throw new Error(`Detected ${loader.chipName ?? 'a different chip'}. ${board.name} requires ${board.chip}.`)
     }
+    const resetFromStub = await canResetS3FromStub(port, loader)
     context.stage = 'capacity'
     report('Checking flash capacity…', 15)
     loader = await loader.runStub()
@@ -156,12 +173,18 @@ export async function uploadFirmware(
     context.written = true
     context.stage = 'restart'
     report('Restarting the board…', 99)
-    if (typeof loader.resetToFirmwareMode === 'function') {
+    if (resetFromStub && loader.IS_STUB && typeof loader.rtcWdtResetChipSpecific === 'function') {
+      // Request a full reset while the stub is still active, before any RTS pulse.
+      context.restartMethod = 'ESP32-S3 USB Serial/JTAG watchdog'
+      await loader.rtcWdtResetChipSpecific()
+    } else if (typeof loader.resetToFirmwareMode === 'function') {
       // This releases native USB streams and checks for a stuck bootloader.
       // The return value indicates USB re-enumeration, not whether the reset worked.
+      context.restartMethod = 'Automatic firmware mode'
       await loader.resetToFirmwareMode(true)
     } else {
       // The release skill's offline loader implements the older API.
+      context.restartMethod = 'Hardware reset'
       await loader.hardReset(false)
     }
     if (manualReset) throw new Error('The board is still in download mode.')

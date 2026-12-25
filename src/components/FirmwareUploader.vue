@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowUpRight, CheckCircle2, CircleAlert, Code2, Copy, Cpu, FileText, Info, Star, Upload } from '@lucide/vue'
+import { ArrowUpRight, CheckCircle2, CircleAlert, Code2, Cpu, FileText, Info, Star, Upload } from '@lucide/vue'
 import type { CatalogChoice, CatalogProject } from '../firmwareCatalog'
 import { uploadFailure, type UploadContext } from '../uploadReport'
 import FirmwarePreview from './FirmwarePreview.vue'
+import UploadDialog from './UploadDialog.vue'
 
 const props = defineProps<{ project: CatalogProject; active: boolean }>()
 const emit = defineEmits<{ busy: [value: boolean] }>()
@@ -15,9 +16,9 @@ const busy = ref(false)
 const status = ref('')
 const failure = ref<ReturnType<typeof uploadFailure>>()
 const restartHelp = ref<ReturnType<typeof uploadFailure>>()
-const reportBox = ref<HTMLTextAreaElement>()
-const errorHeading = ref<HTMLElement>()
-const copyStatus = ref('')
+const dialogOpen = ref(false)
+const resultButton = ref<HTMLButtonElement>()
+const confirmation = ref<HTMLInputElement>()
 const progress = ref(0)
 
 watch(boardIndex, () => {
@@ -26,7 +27,7 @@ watch(boardIndex, () => {
   progress.value = 0
   failure.value = undefined
   restartHelp.value = undefined
-  copyStatus.value = ''
+  dialogOpen.value = false
 }, { flush: 'sync' })
 
 function specs({ hardware: hw }: CatalogChoice) {
@@ -53,26 +54,11 @@ function warnOnLeave(event: BeforeUnloadEvent) {
   event.returnValue = true
 }
 
-async function copyReport() {
-  const current = failure.value
-  if (!current) return
-  try {
-    await navigator.clipboard.writeText(current.report)
-    if (failure.value === current) copyStatus.value = 'Copied. Paste these details into your help request.'
-  } catch {
-    if (failure.value !== current) return
-    reportBox.value?.focus()
-    reportBox.value?.select()
-    copyStatus.value = 'Use Ctrl+C or ⌘C to copy the selected details.'
-  }
-}
-
-async function showFailure(details: ReturnType<typeof uploadFailure>) {
-  status.value = ''
-  failure.value = details
-  restartHelp.value = undefined
+async function dismiss() {
+  if (busy.value) return
+  dialogOpen.value = false
   await nextTick()
-  if (props.active) errorHeading.value?.focus()
+  if (props.active) (resultButton.value ?? confirmation.value)?.focus()
 }
 
 async function upload() {
@@ -84,13 +70,14 @@ async function upload() {
   emit('busy', true)
   failure.value = undefined
   restartHelp.value = undefined
-  copyStatus.value = ''
+  dialogOpen.value = true
   progress.value = 0
   status.value = 'Select the USB serial port for your board.'
   const context: UploadContext = { stage: 'select' }
   let port: SerialPort | undefined
   window.addEventListener('beforeunload', warnOnLeave)
   try {
+    // Keep the port picker in the original user gesture. Vue mounts the dialog on the next tick.
     port = await navigator.serial.requestPort()
     context.stage = 'prepare'
     status.value = 'Preparing the uploader…'
@@ -106,13 +93,14 @@ async function upload() {
     if (context.stage === 'select' && error instanceof DOMException && error.name === 'NotFoundError') {
       status.value = 'No port selected. Upload canceled.'
     } else {
-      await showFailure(uploadFailure(error, context, target, build, progress.value, port))
+      failure.value = uploadFailure(error, context, target, build, progress.value, port)
     }
   } finally {
     window.removeEventListener('beforeunload', warnOnLeave)
     confirmed.value = false
     busy.value = false
     emit('busy', false)
+    if (!failure.value && !restartHelp.value) await dismiss()
   }
 }
 </script>
@@ -219,51 +207,29 @@ async function upload() {
       </div>
 
       <label v-if="choice && compatible" class="confirmation flex items-start gap-3">
-        <input v-model="confirmed" :disabled="busy" type="checkbox" class="mt-1 size-4 shrink-0" />
+        <input ref="confirmation" v-model="confirmed" :disabled="busy" type="checkbox" class="mt-1 size-4 shrink-0" />
         <span>My board matches {{ choice.board.name }}. I understand that uploading {{ project.name }} v{{ project.version }}
           replaces the current firmware and may overwrite stored data.</span>
       </label>
       <button class="button primary w-full" type="submit" :disabled="!compatible || !confirmed || !choice || busy">
         <Upload :size="17" aria-hidden="true" /> {{ busy ? 'Uploading…' : 'Upload firmware' }}
       </button>
-      <div role="status" aria-live="polite" class="empty:hidden">
-        <div v-if="status" class="notice">
-          <CheckCircle2 v-if="progress === 100" :size="18" aria-hidden="true" />
-          <Info v-else :size="18" aria-hidden="true" />
-          <div>
-            <p>{{ status }}</p>
-            <button v-if="restartHelp" type="button" class="accent mt-2 text-sm font-semibold underline underline-offset-4"
-              @click="showFailure(restartHelp)">Board didn’t start?</button>
-          </div>
-        </div>
-      </div>
-      <section v-if="failure" class="problem" aria-labelledby="upload-problem">
-        <div class="notice warning">
-          <CircleAlert :size="18" aria-hidden="true" />
-          <div class="grid min-w-0 gap-2">
-            <h3 id="upload-problem" ref="errorHeading" tabindex="-1" class="font-semibold">{{ failure.title }}</h3>
-            <p>{{ failure.message }}</p>
-            <p>{{ failure.hint }}</p>
-          </div>
-        </div>
-        <label for="upload-report" class="font-semibold">Details for support</label>
-        <textarea id="upload-report" ref="reportBox" :value="failure.report" readonly rows="8" spellcheck="false" />
-        <p>Review these details before sharing. Nothing is sent automatically.</p>
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="button" class="button" @click="copyReport">
-            <Copy :size="16" aria-hidden="true" /> Copy error details
+      <div v-if="!busy && !dialogOpen && (status || failure)" class="notice" :class="{ warning: failure }" role="status">
+        <CircleAlert v-if="failure" :size="18" aria-hidden="true" />
+        <CheckCircle2 v-else-if="restartHelp" :size="18" aria-hidden="true" />
+        <Info v-else :size="18" aria-hidden="true" />
+        <div>
+          <p>{{ failure?.title ?? status }}</p>
+          <button v-if="failure || restartHelp" ref="resultButton" type="button"
+            class="mt-2 text-sm font-semibold underline underline-offset-4" @click="dialogOpen = true">
+            {{ failure ? 'Details for support' : 'View upload result' }}
           </button>
-          <a v-if="project.sourceUrl" :href="project.sourceUrl" target="_blank" rel="noopener noreferrer" class="button">
-            Project help on GitHub <ArrowUpRight :size="14" aria-hidden="true" />
-          </a>
         </div>
-        <p role="status" class="accent empty:hidden">{{ copyStatus }}</p>
-      </section>
-      <div v-if="busy" class="flex items-center gap-3">
-        <progress class="grow" aria-label="Upload progress" :value="progress" max="100" />
-        <span class="font-mono text-sm">{{ progress }}%</span>
       </div>
     </form>
+    <UploadDialog v-if="dialogOpen && active && choice" :project="project" :board="choice.board"
+      :busy="busy" :progress="progress" :status="status" :failure="failure"
+      @restart-help="failure = restartHelp" @dismiss="dismiss" />
   </div>
 </template>
 
@@ -289,8 +255,7 @@ async function upload() {
 .links a { color: var(--accent); font-size: .9rem; font-weight: 600; }
 .links a:hover { text-decoration: underline; text-underline-offset: 3px; }
 legend { font: 700 1.33rem/1.18 var(--display); letter-spacing: -.025em; }
-progress, input { accent-color: var(--accent); }
-progress { min-width: 0; }
+input { accent-color: var(--accent); }
 form button.primary { min-height: 44px; }
 .confirmation, .install p, details { font-size: .92rem; }
 details { color: var(--secondary); }
@@ -321,20 +286,7 @@ dd { font-size: .88rem; font-weight: 550; }
 .notice svg { color: var(--accent); flex-shrink: 0; margin-top: 2px; }
 .notice p { font-size: .9rem; color: var(--secondary); }
 .notice.warning { background: var(--warning-bg); }
-.warning p, .warning svg, .warning h3 { color: var(--warning); }
-.problem { display: grid; gap: 10px; min-width: 0; font-size: .9rem; }
-.problem textarea {
-  width: 100%;
-  min-width: 0;
-  background: var(--control);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px;
-  color: var(--secondary);
-  font: .82rem/1.55 ui-monospace, monospace;
-  resize: vertical;
-}
-.problem textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.warning p, .warning svg { color: var(--warning); }
 @media (max-width: 860px) {
   .layout { grid-template-columns: 1fr; }
 }

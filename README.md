@@ -25,9 +25,11 @@ Use Chrome or Edge on a computer with Web Serial over HTTPS or localhost. Connec
 
 ### After an upload
 
-The installer requests an automatic restart after all parts are written. On native USB boards the port can disappear briefly. If the firmware does not start, release BOOT and press RESET or EN once, or reconnect USB. A restart warning after a completed write does not require another upload. The installer avoids restarting a board after an interrupted write.
+The upload dialog shows the selected board, current step and progress. Keep the board connected until the result appears. You can close the dialog and reopen the result from the same board selection.
 
-If an upload fails, review **Details for support** and choose **Copy error details**. Paste the report into a help request along with what happened on the board. If clipboard access is blocked, copy the selected text manually. The report stays in the browser until you share it. It includes the failing stage, project, board, browser, available USB vendor and product IDs, and relevant error messages. It excludes raw serial output and stack traces.
+The installer requests an automatic restart after all parts are written. For ESP32-S3 USB Serial/JTAG (303a:1001) with normal download mode confirmed, it requests a watchdog reset through the active RAM stub. Other configurations use the loader’s standard restart routine. On native USB boards the port can disappear briefly. If the firmware does not start, release BOOT and press RESET or EN once, or reconnect USB. A restart warning after a completed write does not require another upload. The installer avoids restarting a board after an interrupted write.
+
+If an upload fails, choose **Copy** beside **Details for support**. If the upload completed but the display stayed blank, choose **Board didn’t start?** for the same controls. Paste the report into a help request along with what happened on the board. If clipboard access is blocked, copy the selected text manually. The report stays in the browser until you share it. It includes the failing stage, project, board, browser, available USB vendor and product IDs, restart method and relevant error messages. It excludes raw serial output and stack traces.
 
 ### Publishing and updating firmware
 

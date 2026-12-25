@@ -20,6 +20,7 @@ export interface UploadContext {
   detectedChip?: string
   detectedFlash?: string
   written?: boolean
+  restartMethod?: string
   cleanupErrors?: unknown[]
 }
 
@@ -84,6 +85,7 @@ export function uploadFailure(
     'Browser = ' + browserName(navigator.userAgent),
     'Stage = ' + stage + ' (' + progress + '%)',
     'Write = ' + (context.written ? 'completed' : context.stage === 'write' ? 'possibly incomplete' : 'not started'),
+    context.restartMethod && 'Restart method = ' + context.restartMethod,
     context.file && 'File = ' + context.file,
     context.offset !== undefined && 'Flash offset = 0x' + context.offset.toString(16).toUpperCase(),
     'Error = ' + message
@@ -97,5 +99,5 @@ export function uploadFailure(
   const title = context.written
     ? context.stage === 'restart' ? 'Firmware written. Restart unconfirmed.' : 'Firmware written. USB cleanup failed.'
     : 'Upload failed during “' + stage + '”'
-  return { title, message, hint: advice(context.stage), report: report.filter(Boolean).join('\n') }
+  return { title, message, written: !!context.written, hint: advice(context.stage), report: report.filter(Boolean).join('\n') }
 }

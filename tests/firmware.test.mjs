@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { mock, test } from 'node:test'
 
 mock.module('tasmota-webserial-esptool', {
-  namedExports: { CHIP_FAMILY_ESP32: 50, connectWithPort: async (port, logger) => {
+  namedExports: { CHIP_FAMILY_ESP32: 50, CHIP_FAMILY_ESP32S3: 12883, connectWithPort: async (port, logger) => {
     port.logger = logger
     return port
   } }
@@ -196,6 +196,78 @@ function trackedUpload(t) {
   const run = () => uploadFirmware(port, board, board.releases[0], (_, percent) => progress.push(percent), context)
   return { ...device, context, run }
 }
+
+function nativeS3(t) {
+  const device = trackedUpload(t)
+  const { board, port, stub, calls } = device
+  board.chip = port.chipName = 'ESP32-S3'
+  port.chipFamily = 12883
+  port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 })
+  port.getSecurityInfo = async () => {
+    calls.push('security')
+    return { flags: 0 }
+  }
+  stub.IS_STUB = true
+  stub.rtcWdtResetChipSpecific = async () => calls.push('watchdog')
+  stub.resetToFirmwareMode = async () => calls.push('normal')
+  return device
+}
+
+test('restarts ESP32-S3 USB Serial/JTAG from the active stub after all writes', async t => {
+  const { calls, context, progress, run } = nativeS3(t)
+  await run()
+  assert.deepEqual(calls, ['init', 'security', 'stub', 0x1000, 0x10000, 'watchdog', 'disconnect'])
+  assert.match(context.restartMethod, /watchdog/)
+  assert.equal(progress.at(-1), 100)
+})
+
+test('keeps the standard restart outside a confirmed native S3 stub session', async t => {
+  for (const change of [
+    ({ port }) => { port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId: 9 }) },
+    ({ port }) => { port.getInfo = () => ({ usbVendorId: 0x10c4, usbProductId: 0x1001 }) },
+    ({ port }) => { port.getInfo = () => { throw new Error('USB info unavailable') } },
+    ({ port }) => { port.getSecurityInfo = async () => ({ flags: 4 }) },
+    ({ port }) => { port.getSecurityInfo = async () => ({}) },
+    ({ port }) => { port.getSecurityInfo = async () => { throw new Error('Unknown mode') } },
+    ({ stub }) => { stub.IS_STUB = false },
+    ({ stub }) => { delete stub.rtcWdtResetChipSpecific },
+    ({ board, port }) => { board.chip = port.chipName = 'ESP32'; port.chipFamily = 50 }
+  ]) {
+    const device = nativeS3(t)
+    change(device)
+    await device.run()
+    assert.deepEqual(device.calls.slice(-3), [0x10000, 'normal', 'disconnect'])
+    assert.ok(!device.calls.includes('watchdog'))
+    device.download.mock.restore()
+  }
+})
+
+test('keeps a short status reply in the restart report without another reset or upload', async t => {
+  const { port, board, stub, calls, context, run, progress } = nativeS3(t)
+  stub.rtcWdtResetChipSpecific = async () => {
+    calls.push('watchdog')
+    throw new Error("Didn't get enough status bytes")
+  }
+  await assert.rejects(run, error => {
+    const { report, hint } = uploadFailure(error, context, board, board.releases[0], progress.at(-1), port)
+    assert.match(report, /Restart board \(99%\)/)
+    assert.match(report, /Write = completed/)
+    assert.match(report, /Restart method = ESP32-S3 USB Serial\/JTAG watchdog/)
+    assert.match(report, /Didn't get enough status bytes/)
+    assert.match(hint, /RESET or EN/)
+    return true
+  })
+  assert.deepEqual(calls, ['init', 'security', 'stub', 0x1000, 0x10000, 'watchdog', 'disconnect'])
+})
+
+test('a short status reply during an S3 write never triggers a reset', async t => {
+  const { stub, calls, context, run } = nativeS3(t)
+  stub.flashData = async () => { throw new Error("Didn't get enough status bytes") }
+  await assert.rejects(run, /status bytes/)
+  assert.equal(context.stage, 'write')
+  assert.equal(context.written, undefined)
+  assert.deepEqual(calls, ['init', 'security', 'stub', 'disconnect'])
+})
 
 for (const portChanged of [true, false]) {
   test(`requests one firmware-mode restart after all writes (port changed: ${portChanged})`, async t => {
