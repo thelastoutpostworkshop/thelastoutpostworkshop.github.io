@@ -21,6 +21,8 @@ The tool thumbnails come from [ESP Pinout Explorer](https://thelastoutpostworksh
 
 The [firmware page](https://thelastoutpostworkshop.github.io/firmware/) fetches the [public v2 catalog](https://thelastoutpostworkshop.github.io/firmware-releases/catalog.json) when opened. It shows stable releases first. Visitors can opt into prereleases when available, search project or board details, and start 10-second previews on demand. A preferred board is a recommendation. Every installation still requires an explicit board selection and overwrite confirmation.
 
+When a release includes a valid `youtubeUrl`, its catalog card and project page show a **YouTube demo** link. It opens in a new tab and preserves the video's start time. The 10-second GIF preview works independently.
+
 Use Chrome or Edge on a computer with Web Serial over HTTPS or localhost. Connect with a USB data cable and close serial monitors before uploading. Back up data first. A chip check cannot distinguish boards with different display or touch controllers. Compare the exact variant and identification hints before choosing a board.
 
 ### After an upload
@@ -39,7 +41,7 @@ If an upload fails, choose **Copy** beside **Details for support**. If the uploa
 
 ### Installer contract
 
-[Catalog validation](src/firmwareCatalog.ts) matches each variant to its build within a project version. Only recognized GitHub, Amazon and AliExpress links are displayed. The [uploader](src/firmware.ts) requests same-origin files without redirects, validates the flash layout, sizes and SHA-256 digests before connecting, and checks the chip family and flash capacity before writing.
+[Catalog validation](src/firmwareCatalog.ts) matches each variant to its build within a project version. Only recognized GitHub, YouTube, Amazon and AliExpress links are displayed. The [uploader](src/firmware.ts) requests same-origin files without redirects, validates the flash layout, sizes and SHA-256 digests before connecting, and checks the chip family and flash capacity before writing.
 
 Public firmware assets live under `/firmware-releases/firmware/<project>/<version>/`. The development and preview servers proxy `/firmware-releases/` to the live Pages site. This requires a network connection. Local development can still access real hardware, so use the offline tests for simulated uploads. The release skill’s offline simulation continues to use `/firmware/` paths.
 

@@ -43,6 +43,7 @@ export interface CatalogProject extends ProjectRelease {
   upgradeNotes?: string
   preview: string
   previewGif?: string
+  youtubeUrl?: string
   releaseUrl?: string
   releaseNotes: string[]
   choices: CatalogChoice[]
@@ -72,6 +73,20 @@ function boardShops(links: FirmwareRelease['buyLinks']) {
 
 function githubProject(url: unknown) {
   return typeof url === 'string' && /^https:\/\/github\.com\/[\w-]+\/[\w-][\w.-]*\/?$/.test(url) ? url : undefined
+}
+
+// Match the release skill's video formats. Keep timestamps and other share parameters intact.
+function youtubeVideo(url: unknown) {
+  if (typeof url !== 'string' || /[\s\\<>"'\p{C}]/u.test(url)) return
+  const match = /^https:\/\/(?:www\.)?((?:m\.)?youtube\.com|youtu\.be)(\/[^?#]*)/i.exec(url)
+  if (!match?.[1] || !match[2]) return
+  const path = match[2].replace(/\/$/, '')
+  if (match[1].toLowerCase() === 'youtu.be') return /^\/[\w-]{11}$/.test(path) ? url : undefined
+  if (path === '/watch') {
+    const ids = new URL(url).searchParams.getAll('v')
+    return ids.length === 1 && /^[\w-]{11}$/.test(ids[0] ?? '') ? url : undefined
+  }
+  return /^\/(?:shorts|live|embed)\/[\w-]{11}$/.test(path) ? url : undefined
 }
 
 // Keep the original objects so uploadFirmware can verify the exact board/release pairing.
@@ -194,6 +209,7 @@ function parseProject(data: unknown): CatalogProject {
   const tagUrl = 'https://github.com/thelastoutpostworkshop/firmware-releases/releases/tag/' + id + '-v' + version
   return {
     id, name, channel, version, description, sourceUrl, preferredVariantId, preview, previewGif, choices,
+    youtubeUrl: youtubeVideo(raw['youtubeUrl']),
     category: text(raw['category']), summary: optionalText(raw['summary']), upgradeNotes: optionalText(raw['upgradeNotes']),
     releaseNotes: releaseNotes.map(text), releaseUrl: releaseUrl === tagUrl ? tagUrl : undefined
   }

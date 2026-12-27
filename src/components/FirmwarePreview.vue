@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
-import { ImageOff, Play, Square } from '@lucide/vue'
+import { ArrowUpRight, ImageOff, Play, Square } from '@lucide/vue'
 import type { CatalogProject } from '../firmwareCatalog'
+import BrandIcon from './BrandIcon.vue'
 
 defineProps<{ project: CatalogProject; detail?: boolean }>()
 const playing = ref(false)
@@ -47,7 +48,13 @@ onUnmounted(stop)
         </div>
       </div>
     </div>
-    <div class="caption"><slot /></div>
+    <div class="caption">
+      <slot />
+      <a v-if="project.youtubeUrl" class="demo" :href="project.youtubeUrl" target="_blank" rel="noopener noreferrer"
+        :aria-label="'YouTube demo for ' + project.name + ' (opens in a new tab)'">
+        <BrandIcon brand="youtube" /> YouTube demo <ArrowUpRight :size="14" aria-hidden="true" />
+      </a>
+    </div>
   </div>
 </template>
 
@@ -136,7 +143,29 @@ img { position: absolute; width: 100%; height: 100%; object-fit: contain; backgr
   color: #091416;
   border-color: #52e2cc;
 }
-.caption { padding: 16px var(--card-pad, 0px) 0; }
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 16px var(--card-pad, 0px) 0;
+}
+.demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 6px;
+  margin-block: -6px;
+  color: var(--secondary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.demo svg:first-child { color: #ff4040; }
+.demo:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) {
+  .demo { min-height: 44px; }
+}
 @container (max-width: 355px) {
   .stage { padding-inline: 10px; }
   .label { font-size: .62rem; letter-spacing: .06em; }

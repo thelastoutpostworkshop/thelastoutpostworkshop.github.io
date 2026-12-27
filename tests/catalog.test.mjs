@@ -88,6 +88,42 @@ test('omits unsafe external links and allows projects without a recommendation o
   assert.deepEqual(entry.choices[0].shops, [])
 })
 
+test('keeps the YouTube demo and its timestamp on the matching release, even without a GIF', () => {
+  for (const youtubeUrl of [
+    'https://www.youtube.com/watch?v=AbC_def-123&t=65s',
+    'https://youtu.be/AbC_def-123?si=share&t=65',
+    'https://m.youtube.com/watch?list=demo&v=AbC_def-123',
+    'https://youtube.com/shorts/AbC_def-123/',
+    'https://youtube.com/live/AbC_def-123',
+    'https://youtube.com/embed/AbC_def-123?start=65'
+  ]) {
+    const row = { ...project(), youtubeUrl }
+    delete row.previewGif
+    const [entry, other] = parseCatalog(catalog(row, project('demo', '1.1.0-rc.1', 'rc')))
+    assert.equal(entry.youtubeUrl, youtubeUrl)
+    assert.equal(entry.choices.length, 2)
+    assert.equal(other.youtubeUrl, undefined)
+  }
+})
+
+test('ignores missing or invalid YouTube demos without hiding the GIF or board choices', () => {
+  for (const youtubeUrl of [
+    undefined, null, '', [], 'javascript:alert(1)', 'http://youtu.be/AbC_def-123',
+    'https://youtube.com.example.org/watch?v=AbC_def-123',
+    'https://example.org@youtube.com/watch?v=AbC_def-123',
+    'https://youtube.com:443/watch?v=AbC_def-123',
+    'https://youtube.com/watch?v=AbC_def-123&v=',
+    'https://youtube.com/@channel', 'https://youtube.com/playlist?list=demo',
+    'https://youtu.be/short', 'https://youtu.be/AbC_def-123?x=bad value'
+  ]) {
+    const row = { ...project(), youtubeUrl }
+    const [entry] = parseCatalog(catalog(row))
+    assert.equal(entry.youtubeUrl, undefined)
+    assert.equal(entry.previewGif, row.previewGif)
+    assert.equal(entry.choices.length, 2)
+  }
+})
+
 test('loads the same-origin catalog and distinguishes an empty list from a failed request', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json(catalog()))
   assert.deepEqual(await loadCatalog(), [])
