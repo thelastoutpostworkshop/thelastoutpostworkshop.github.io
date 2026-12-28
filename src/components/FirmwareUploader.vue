@@ -2,7 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowUpRight, CheckCircle2, CircleAlert, Code2, Cpu, FileText, Info, Star, Upload } from '@lucide/vue'
 import type { CatalogChoice, CatalogProject } from '../firmwareCatalog'
+import { boardImages } from '../boardImages'
 import { uploadFailure, type UploadContext } from '../uploadReport'
+import BoardGallery from './BoardGallery.vue'
 import FirmwarePreview from './FirmwarePreview.vue'
 import UploadDialog from './UploadDialog.vue'
 
@@ -11,6 +13,10 @@ const emit = defineEmits<{ busy: [value: boolean] }>()
 const compatible = window.isSecureContext && 'serial' in navigator
 const boardIndex = ref(-1)
 const choice = computed(() => props.project.choices[boardIndex.value])
+const images = import.meta.glob<string>('./**/{front,back}.webp', {
+  base: '../assets/boards', eager: true, query: '?url', import: 'default'
+})
+const views = computed(() => boardImages(props.project.choices, images))
 const confirmed = ref(false)
 const busy = ref(false)
 const status = ref('')
@@ -140,6 +146,7 @@ async function upload() {
         <legend class="mb-4">
           <span class="flex items-center gap-2.5"><Cpu class="accent" :size="22" aria-hidden="true" />Choose your board</span>
         </legend>
+        <BoardGallery v-if="active && views.shared" :images="views.shared" :shared="project.choices.length > 1" />
         <div class="grid gap-3">
           <div v-for="(option, index) in project.choices" :key="option.board.id" class="board-option"
             :class="{ selected: boardIndex === index }">
@@ -156,6 +163,7 @@ async function upload() {
               </span>
             </label>
             <div class="board-info">
+              <BoardGallery v-if="active && !views.shared && views.variants[index]" :images="views.variants[index]" />
               <a v-if="option.photo" :href="option.photo" target="_blank" rel="noopener noreferrer">
                 <img :src="option.photo" loading="lazy" :alt="'Identification photo of ' + option.board.name" />
               </a>

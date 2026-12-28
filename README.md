@@ -25,6 +25,14 @@ When a release includes a valid `youtubeUrl`, its catalog card and project page 
 
 Use Chrome or Edge on a computer with Web Serial over HTTPS or localhost. Connect with a USB data cable and close serial monitors before uploading. Back up data first. A chip check cannot distinguish boards with different display or touch controllers. Compare the exact variant and identification hints before choosing a board.
 
+### Board images
+
+The website stores board views in [src/assets/boards](src/assets/boards). Add transparent `front.webp` and `back.webp` files under the catalog hardware ID, for example `src/assets/boards/jc4827w543/`. Rebuild the website to include them. All firmware projects using that hardware can reuse the images without republishing firmware.
+
+For a distinct model, put both views in a subfolder named after the lowercase `board.model`, such as `jc4827w543/jc4827w543c/`. The app uses a complete model pair first, then the family pair. It shows shared images once above the choices and different images beside the corresponding boards. If neither pair exists, the gallery stays hidden. A release can still supply a separate identification photo.
+
+The JC4827W543 views use artwork from TheLastOutpostWorkshopStudio. The back shows the shared family marking. Use the model or order details to confirm the touch version.
+
 ### After an upload
 
 The upload dialog shows the selected board, current step and progress. Keep the board connected until the result appears. You can close the dialog and reopen the result from the same board selection.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadCatalog, parseCatalog } from '../src/firmwareCatalog.ts'
+import { boardImages } from '../src/boardImages.ts'
 
 function project(id = 'demo', version = '1.0.0', channel = 'stable') {
   const base = '/firmware-releases/firmware/' + id + '/' + version + '/'
@@ -28,6 +29,36 @@ function project(id = 'demo', version = '1.0.0', channel = 'stable') {
 }
 
 const catalog = (...releases) => ({ schemaVersion: 2, releases })
+
+test('matches local board views by hardware across releases and preserves the variant photo', () => {
+  const files = { './same-family/front.webp': 'front', './same-family/back.webp': 'back' }
+  for (const entry of parseCatalog(catalog(project(), project('another')))) {
+    const { shared } = boardImages(entry.choices, files)
+    assert.deepEqual(shared, { name: 'Display', front: 'front', back: 'back' })
+    assert.ok(entry.choices[0].photo.endsWith('capacitive.png'))
+    assert.equal(boardImages(entry.choices, {}).shared, undefined)
+  }
+})
+
+test('uses complete model pairs before family views and never shares them with a different board', () => {
+  const row = project()
+  row.variants[0].board.model = 'Display-C'
+  const [entry] = parseCatalog(catalog(row))
+  const files = {
+    './same-family/front.webp': 'front', './same-family/back.webp': 'back',
+    './same-family/display-c/front.webp': 'front-c'
+  }
+  assert.equal(boardImages(entry.choices, files).shared.front, 'front')
+  files['./same-family/display-c/back.webp'] = 'back-c'
+  const { shared, variants } = boardImages(entry.choices, files)
+  assert.equal(shared, undefined)
+  assert.deepEqual(variants[0], { name: 'Display-C', front: 'front-c', back: 'back-c' })
+  assert.equal(variants[1].front, 'front')
+  entry.choices[1].hardware.id = 'unrelated'
+  const mixed = boardImages(entry.choices, files)
+  assert.equal(mixed.shared, undefined)
+  assert.equal(mixed.variants[1], undefined)
+})
 
 test('matches variants by build ID within each project and version, never by array position', () => {
   const data = [project(), project('demo', '1.1.0-rc.1', 'rc'), project('other')]
