@@ -2,6 +2,7 @@
 import * as esp from 'tasmota-webserial-esptool'
 import type { supportedChips } from './firmwareChips'
 import type { UploadContext } from './uploadReport'
+import { checkRomImage, romFormat, romLayout } from './romImage.ts'
 
 const chipFamilies = {
   ESP8266: esp.CHIP_FAMILY_ESP8266,
@@ -22,6 +23,9 @@ const chipFamilies = {
 
 export interface FirmwareRelease {
   projectId?: string
+  format?: typeof romFormat
+  bootRegionBytes?: number
+  settingsSectors?: number[]
   name: string
   version: string
   description?: string
@@ -41,7 +45,7 @@ export interface Board {
 }
 
 const maxFlashBytes = 256 * 1024 ** 2
-const catalogPart = /^\/firmware-releases\/firmware\/([a-z0-9-]+)\/(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)\/builds\/([a-z0-9-]+)\/[\w-]+\.bin$/
+const catalogPart = /^\/firmware-releases\/firmware\/([a-z0-9-]+)\/(\d+\.\d+(?:\.\d+)?(?:-(?:beta|rc)\.\d+)?)\/builds\/([a-z0-9-]+)\/[\w-]+\.bin$/
 // The release skill still stages its offline simulation under /firmware/.
 const localPart = /^\/firmware\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.bin$/
 
@@ -52,6 +56,15 @@ async function downloadRelease(board: Board, release: FirmwareRelease, context: 
     throw new Error('Invalid board flash capacity.')
   }
   const catalog = release.parts.some(part => part.path.startsWith('/firmware-releases/'))
+  const single = release.format === romFormat
+  if (single) {
+    if (!romLayout(board, release.parts, release.bootRegionBytes, release.settingsSectors)) {
+      throw new Error('Invalid single-image boot layout or protected settings sectors.')
+    }
+  } else if (release.format !== undefined || release.bootRegionBytes !== undefined ||
+      release.settingsSectors !== undefined || (catalog && (release.parts.length !== 4 || !/^\d+\.\d+\.\d+/.test(release.version)))) {
+    throw new Error('Invalid Workshop firmware format or layout.')
+  }
   for (const { path } of release.parts) {
     if (!catalog && localPart.test(path)) continue
     const match = catalogPart.exec(path)
@@ -82,6 +95,7 @@ async function downloadRelease(board: Board, release: FirmwareRelease, context: 
     const hash = await crypto.subtle.digest('SHA-256', data)
     const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
     if (hex !== sha256.toLowerCase()) throw new Error(`Firmware integrity check failed for ${path}.`)
+    if (single) await checkRomImage(board, data)
     images.push({ file, offset, data })
   }
   delete context.file

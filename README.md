@@ -51,6 +51,8 @@ If an upload fails, choose **Copy** beside **Details for support**. If the uploa
 
 [Catalog validation](src/firmwareCatalog.ts) matches each variant to its build within a project version. Only recognized GitHub, YouTube, Amazon and AliExpress links are displayed. The [uploader](src/firmware.ts) requests same-origin files without redirects, validates the flash layout, sizes and SHA-256 digests before connecting, and checks the chip family and flash capacity before writing.
 
+In a v2 catalog, releases without a `format` use the four Arduino images. A release with `format` set to `esp32-rom-single-image` uses one standalone boot image per build and may use a two-component version such as `0.5`. Each build declares `bootRegionBytes` and `settingsSectors` (protected flash sector offsets in bytes). The installer checks the chip-specific boot offset, region bounds, image header, segments, checksum and embedded SHA-256. It writes only the supplied image. This replaces the boot firmware, so switching projects may require reinstalling the previous firmware’s full layout.
+
 Public firmware assets live under `/firmware-releases/firmware/<project>/<version>/`. The development and preview servers proxy `/firmware-releases/` to the live Pages site. This requires a network connection. Local development can still access real hardware, so use the offline tests for simulated uploads. The release skill’s offline simulation continues to use `/firmware/` paths.
 
 ## Tests and production build

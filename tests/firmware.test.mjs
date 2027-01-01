@@ -49,8 +49,7 @@ test('omits unsafe or absent links and keeps legacy releases selectable', () => 
   }
 })
 
-function setup(t) {
-  const bytes = new Uint8Array(4097)
+function setup(t, bytes = new Uint8Array(4097)) {
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   const download = t.mock.method(globalThis, 'fetch', async () => new Response(bytes))
   const parts = [
@@ -108,6 +107,81 @@ test('uploads the four same-origin images bound to the selected catalog variant'
   assert.deepEqual(device.download.mock.calls.map(call => call.arguments),
     release.parts.map(part => [part.path, { mode: 'same-origin', redirect: 'error' }]))
   assert.deepEqual(device.calls, ['init', 'stub', 0, 0x8000, 0xe000, 0x10000, 'restart', 'disconnect'])
+})
+
+function bootImage(change = () => {}, size = 80) {
+  const bytes = new Uint8Array(size)
+  bytes.set([0xe9, 1, 2, 0x20, 0, 0, 0x37, 0x40]) // 4 MiB, entry 0x40370000
+  bytes[12] = 9 // ESP32-S3
+  bytes[23] = 1
+  bytes.set([0, 0, 0x37, 0x40, 4, 0, 0, 0, 1, 2, 3, 4], 24)
+  bytes[size - 33] = 0xef ^ 1 ^ 2 ^ 3 ^ 4
+  change(bytes)
+  bytes.set(createHash('sha256').update(bytes.subarray(0, size - 32)).digest(), size - 32)
+  return bytes
+}
+
+function singleImageSetup(t, bytes) {
+  const device = setup(t, bytes)
+  const base = '/firmware-releases/firmware/timer/0.5/'
+  const part = { path: base + 'builds/lcd/timer.bin', size: device.size, sha256: device.sha256, offset: 0 }
+  const board = { id: 'lcd', name: 'LCD', chip: 'ESP32-S3', flashBytes: 4194304, psram: 'None',
+    display: 'LCD', touch: 'None' }
+  const [project] = parseCatalog({ schemaVersion: 2, releases: [{
+    id: 'timer', name: 'Timer', version: '0.5', category: 'Demo', channel: 'stable', description: 'Test',
+    format: 'esp32-rom-single-image', preview: base + 'preview.png', releaseNotes: [],
+    builds: [{ id: 'lcd', bootRegionBytes: 65536, settingsSectors: [0x3ff000], parts: [part] }],
+    variants: [{ id: 'lcd', buildId: 'lcd', label: 'LCD', identifyBy: 'No touch', board }]
+  }] })
+  const choice = project.choices[0]
+  device.port.chipFamily = 12883
+  const upload = () => uploadFirmware(device.port, choice.board, choice.release, () => {})
+  return { ...device, release: choice.release, upload }
+}
+
+test('writes the single verified ROM image exactly once and restarts', async t => {
+  const { upload, calls, release, download } = singleImageSetup(t, bootImage())
+  await upload()
+  assert.deepEqual(download.mock.calls.map(call => call.arguments),
+    [[release.parts[0].path, { mode: 'same-origin', redirect: 'error' }]])
+  assert.deepEqual(calls, ['init', 'stub', 0, 'restart', 'disconnect'])
+})
+
+test('rechecks the boot layout before downloading even if a parsed entry changes', async t => {
+  const { upload, calls, release, download } = singleImageSetup(t, bootImage())
+  release.settingsSectors = [0]
+  await assert.rejects(upload, /layout/)
+  release.settingsSectors = []
+  release.parts[0].offset = 4096
+  await assert.rejects(upload, /layout/)
+  release.parts[0].offset = 0
+  delete release.format
+  await assert.rejects(upload, /format/)
+  assert.equal(download.mock.callCount(), 0)
+  assert.deepEqual(calls, [])
+})
+
+test('rejects malformed boot images before USB even with a matching download digest', async t => {
+  const badDigest = bootImage()
+  badDigest[79] ^= 1
+  for (const bytes of [
+    badDigest, bootImage(b => { b[0] = 0 }), bootImage(b => { b[1] = 2 }),
+    bootImage(b => { b.set([0x32, 0x54, 0xcd, 0xab], 32); b[47] = 0xef ^ 0x32 ^ 0x54 ^ 0xcd ^ 0xab }),
+    bootImage(b => { b[2] = 4 }), bootImage(b => { b[3] = 0x25 }),
+    bootImage(b => { b[3] = 0x40 }), bootImage(b => { b[12] = 0 }),
+    bootImage(b => { b[23] = 0 }), bootImage(b => { b[28] = 0 }),
+    bootImage(b => { b[28] = 3 }), bootImage(b => { b[28] = 0xfc }),
+    bootImage(b => { b[4] = 4 }), bootImage(b => { b[46] = 1 }), bootImage(b => { b[47] ^= 1 }),
+    bootImage(b => { b.fill(0, 4, 8); b.fill(0, 24, 28) }),
+    bootImage(b => { b[1] = 2; b.set([0, 0, 0x37, 0x40, 4, 0, 0, 0], 36) }, 96)
+  ]) {
+    const { upload, calls, download, port } = singleImageSetup(t, bytes)
+    await assert.rejects(upload, /boot image/)
+    assert.equal(download.mock.callCount(), 1)
+    assert.equal(port.logger, undefined)
+    assert.deepEqual(calls, [])
+    download.mock.restore()
+  }
 })
 
 test('refuses mixed or redirected catalog paths and mismatched declared image sizes', async t => {

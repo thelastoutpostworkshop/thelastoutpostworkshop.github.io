@@ -1,5 +1,6 @@
 import type { Board, FirmwareRelease } from './firmware'
 import { supportedChips } from './firmwareChips.ts'
+import { romFormat, romLayout } from './romImage.ts'
 
 interface BoardChoice {
   board: Board
@@ -36,6 +37,7 @@ export interface CatalogChoice extends BoardChoice {
 
 export interface CatalogProject extends ProjectRelease {
   id: string
+  format?: typeof romFormat
   channel: 'stable' | 'beta' | 'rc'
   category: string
   description: string
@@ -146,8 +148,8 @@ function hardware(data: unknown): CatalogChoice['hardware'] {
   }
 }
 
-function firmwareParts(data: unknown, prefix: string, flashBytes: number) {
-  check(Array.isArray(data) && data.length === 4, 'expected four firmware parts')
+function firmwareParts(data: unknown, prefix: string, flashBytes: number, single: boolean) {
+  check(Array.isArray(data) && data.length === (single ? 1 : 4), 'wrong firmware part count')
   const names = new Set<string>()
   let end = 0
   // The generator emits parts in flash order. Check the whole layout before offering an upload.
@@ -163,52 +165,64 @@ function firmwareParts(data: unknown, prefix: string, flashBytes: number) {
     end = offset + size
     return { path, offset, size, sha256 }
   })
-  check(['bootloader.bin', 'partitions.bin', 'boot_app0.bin'].every(name => names.has(name)), 'missing system image')
+  if (!single) {
+    check(['bootloader.bin', 'partitions.bin', 'boot_app0.bin'].every(name => names.has(name)), 'missing system image')
+  }
   return parts
 }
 
 function parseProject(data: unknown): CatalogProject {
   const raw = record(data)
-  const { channel, variants, builds, preview, previewGif, releaseNotes, releaseUrl } = raw
+  const { channel, variants, builds, preview, previewGif, releaseNotes, releaseUrl, format } = raw
+  check(format === undefined || format === romFormat, 'unsupported release format')
   const id = slug(raw['id'])
   const name = text(raw['name'])
   const description = text(raw['description'])
   const version = text(raw['version'])
-  const match = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-(beta|rc)\.[1-9]\d*)?$/.exec(version)
-  check(match && (channel === 'stable' || channel === 'beta' || channel === 'rc') &&
-    channel === (match[1] ?? 'stable'), 'version or channel')
+  const match = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(\.(?:0|[1-9]\d*))?(?:-(beta|rc)\.[1-9]\d*)?$/.exec(version)
+  check(match && (match[1] || format === romFormat) && (channel === 'stable' || channel === 'beta' || channel === 'rc') &&
+    channel === (match[2] ?? 'stable'), 'version or channel')
   const folder = '/firmware-releases/firmware/' + id + '/' + version + '/'
   check(preview === folder + 'preview.png' && (previewGif === undefined || previewGif === folder + 'preview.gif'), 'preview path')
   check(Array.isArray(releaseNotes), 'release notes')
   check(Array.isArray(variants) && variants.length && Array.isArray(builds), 'boards or builds')
   const sourceUrl = githubProject(raw['sourceUrl'])
   const preferredVariantId = optionalText(raw['preferredVariantId'])
-  const partsByBuild = new Map<string, unknown>()
-  for (const build of builds) {
-    const { id, parts } = record(build)
-    const key = slug(id)
-    check(!partsByBuild.has(key), 'duplicate build')
-    partsByBuild.set(key, parts)
+  const buildsById = new Map<string, Record<string, unknown>>()
+  for (const item of builds) {
+    const build = record(item)
+    const key = slug(build['id'])
+    check(!buildsById.has(key), 'duplicate build')
+    buildsById.set(key, build)
   }
   const choices = variants.map((item): CatalogChoice => {
     const { id: variantId, buildId, label, identifyBy, photo, buyLinks, board: hardwareInfo } = record(item)
     const key = slug(variantId)
-    check(key === buildId && partsByBuild.has(key), 'unmatched or duplicate board')
+    const build = buildsById.get(key)
+    check(key === buildId && build, 'unmatched or duplicate board')
     check(photo === undefined || photo === folder + 'hardware/' + key + '.png', 'board photo path')
     const spec = hardware(hardwareInfo)
-    const parts = firmwareParts(partsByBuild.get(key), folder + 'builds/' + key + '/', spec.flashBytes)
-    partsByBuild.delete(key)
-    const release = { projectId: id, name, version, description, sourceUrl, preferredVariantId,
-      identifyBy: text(identifyBy), parts }
+    const parts = firmwareParts(build['parts'], folder + 'builds/' + key + '/', spec.flashBytes, format === romFormat)
+    buildsById.delete(key)
+    const release: FirmwareRelease = { projectId: id, name, version, description, sourceUrl, preferredVariantId,
+      identifyBy: text(identifyBy), parts, format }
+    const { bootRegionBytes, settingsSectors } = build
+    if (format === romFormat) {
+      const layout = romLayout(spec, parts, bootRegionBytes, settingsSectors)
+      check(layout, 'invalid single-image boot layout')
+      Object.assign(release, layout)
+    } else {
+      check(bootRegionBytes === undefined && settingsSectors === undefined, 'unexpected boot image settings')
+    }
     const board = { id: key, name: text(label), chip: spec.chip, flashBytes: spec.flashBytes, releases: [release] }
     const shops = boardShops(buyLinks === undefined ? undefined : record(buyLinks))
     return { board, release, shops, photo, hardware: spec }
   })
-  check(!partsByBuild.size, 'unassigned build')
+  check(!buildsById.size, 'unassigned build')
   check(!preferredVariantId || choices.some(c => c.board.id === preferredVariantId), 'unknown preferred board')
   const tagUrl = 'https://github.com/thelastoutpostworkshop/firmware-releases/releases/tag/' + id + '-v' + version
   return {
-    id, name, channel, version, description, sourceUrl, preferredVariantId, preview, previewGif, choices,
+    id, name, channel, version, format, description, sourceUrl, preferredVariantId, preview, previewGif, choices,
     youtubeUrl: youtubeVideo(raw['youtubeUrl']),
     category: text(raw['category']), summary: optionalText(raw['summary']), upgradeNotes: optionalText(raw['upgradeNotes']),
     releaseNotes: releaseNotes.map(text), releaseUrl: releaseUrl === tagUrl ? tagUrl : undefined

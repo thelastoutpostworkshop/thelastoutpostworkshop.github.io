@@ -30,6 +30,71 @@ function project(id = 'demo', version = '1.0.0', channel = 'stable') {
 
 const catalog = (...releases) => ({ schemaVersion: 2, releases })
 
+function singleProject(version = '0.5', channel = 'stable') {
+  const row = project('timer', version, channel)
+  row.format = 'esp32-rom-single-image'
+  for (const build of row.builds) {
+    build.bootRegionBytes = 0x10000
+    build.settingsSectors = [0x3fe000, 0x3ff000]
+    build.parts = [{ ...build.parts.at(-1), offset: 0 }]
+  }
+  return row
+}
+
+test('keeps single-image metadata and version paths for each variant alongside split releases', () => {
+  const [split, stable, rc, beta] = parseCatalog(catalog(project(), singleProject(),
+    singleProject('0.6-rc.1', 'rc'), singleProject('0.6.1-beta.2', 'beta')))
+  assert.equal(split.choices[0].release.parts.length, 4)
+  for (const item of [stable, rc, beta]) {
+    assert.equal(item.format, 'esp32-rom-single-image')
+    for (const { release, board } of item.choices) {
+      assert.equal(release.format, item.format)
+      assert.equal(release.bootRegionBytes, 65536)
+      assert.deepEqual(release.settingsSectors, [0x3fe000, 0x3ff000])
+      assert.equal(release.parts.length, 1)
+      assert.equal(release.parts[0].path, '/firmware-releases/firmware/timer/' + item.version + '/builds/' + board.id + '/app.bin')
+      assert.equal(release.parts[0].offset, 0)
+    }
+  }
+  const row = singleProject()
+  for (const variant of row.variants) variant.board.chip = 'ESP32'
+  for (const build of row.builds) {
+    build.parts[0].offset = 0x1000
+    build.settingsSectors = [0, 0x11000]
+  }
+  assert.equal(parseCatalog(catalog(row))[0].choices[0].release.parts[0].offset, 0x1000)
+})
+
+test('rejects ambiguous formats, mixed layouts, wrong boot offsets and unsafe reserved sectors', () => {
+  assert.throws(() => parseCatalog(catalog(project('demo', '1.0'))), /version/)
+  assert.throws(() => parseCatalog(catalog({ ...project(), format: 'unknown' })), /format/)
+  assert.throws(() => parseCatalog(catalog({ ...project(), format: 'esp32-rom-single-image' })), /part count/)
+  for (const change of [
+    row => { delete row.format },
+    row => { row.format = null },
+    row => { row.variants[0].board.chip = 'ESP8266' },
+    (_, build) => { build.parts.push(build.parts[0]) },
+    (_, build) => { build.bootRegionBytes = 4097 },
+    (_, build) => { build.bootRegionBytes = 0x401000 },
+    (_, build) => { delete build.bootRegionBytes },
+    (_, build) => { delete build.settingsSectors },
+    (_, build) => { build.settingsSectors = [0x400000] },
+    (_, build) => { build.settingsSectors = [0x11000, 0x11000] },
+    (_, build) => { build.settingsSectors = [0x10001] },
+    (_, build) => { build.settingsSectors = [0xf000] },
+    (_, build) => { build.settingsSectors = [-4096] },
+    (_, build) => { build.settingsSectors = ['65536'] },
+    (_, build, part) => { part.offset = 4096 },
+    (_, build, part) => { part.size = build.bootRegionBytes + 1 },
+    ...['bootloader', 'partitions', 'boot_app0', 'merged', 'timer_flashed'].map(file =>
+      (_, build, part) => { part.path = part.path.replace('app.bin', file + '.bin') })
+  ]) {
+    const row = singleProject('1.0.0')
+    change(row, row.builds[0], row.builds[0].parts[0])
+    assert.throws(() => parseCatalog(catalog(row)), /Invalid firmware catalog/, String(change))
+  }
+})
+
 test('matches local board views by hardware across releases and preserves the variant photo', () => {
   const files = { './same-family/front.webp': 'front', './same-family/back.webp': 'back' }
   for (const entry of parseCatalog(catalog(project(), project('another')))) {

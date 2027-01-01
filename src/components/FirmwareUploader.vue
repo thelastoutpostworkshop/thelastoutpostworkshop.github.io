@@ -13,6 +13,7 @@ const emit = defineEmits<{ busy: [value: boolean] }>()
 const compatible = window.isSecureContext && 'serial' in navigator
 const boardIndex = ref(-1)
 const choice = computed(() => props.project.choices[boardIndex.value])
+const downloadBytes = computed(() => choice.value?.release.parts.reduce((sum, part) => sum + (part.size ?? 0), 0) ?? 0)
 const images = import.meta.glob<string>('./**/{front,back}.webp', {
   base: '../assets/boards', eager: true, query: '?url', import: 'default'
 })
@@ -180,10 +181,11 @@ async function upload() {
         </div>
       </fieldset>
 
-      <div v-if="project.channel !== 'stable' || warnings.length || project.upgradeNotes" class="notice warning">
+      <div v-if="project.format || project.channel !== 'stable' || warnings.length || project.upgradeNotes" class="notice warning">
         <CircleAlert :size="18" aria-hidden="true" />
         <div class="space-y-2">
           <p v-if="project.channel !== 'stable'">This is a prerelease. Some features may change or be unstable.</p>
+          <p v-if="project.format">This single image replaces the board’s boot firmware. To switch back, you may need the previous project’s complete set of firmware files.</p>
           <p v-if="project.upgradeNotes">{{ project.upgradeNotes }}</p>
           <p v-for="(note, i) in warnings" :key="i">
             <template v-for="(part, index) in fragments(note)" :key="index">
@@ -194,7 +196,8 @@ async function upload() {
       </div>
 
       <details v-if="choice" :key="choice.board.id">
-        <summary>Firmware files · {{ (choice.release.parts.reduce((sum, part) => sum + (part.size ?? 0), 0) / 2 ** 20).toFixed(2) }} MiB</summary>
+        <summary v-if="project.format">Boot image · {{ downloadBytes.toLocaleString() }} bytes</summary>
+        <summary v-else>Firmware files · {{ (downloadBytes / 2 ** 20).toFixed(2) }} MiB</summary>
         <ul class="mt-3 grid gap-2">
           <li v-for="part in choice.release.parts" :key="part.path" class="file">
             <span>{{ part.path.split('/').pop() }}</span>
