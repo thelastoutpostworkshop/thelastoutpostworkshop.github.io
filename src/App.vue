@@ -4,7 +4,7 @@ import { ArrowUpRight, CircleUserRound, Cpu, Moon, Sun, Wrench } from '@lucide/v
 import BrandIcon from './components/BrandIcon.vue'
 import MakerTools from './components/MakerTools.vue'
 import SupportButtons from './components/SupportButtons.vue'
-import { home, pages, type Page } from './pages'
+import { firmware, home, pageAt, pages } from './pages'
 import { coffee, github, paypal, youtube } from './tools'
 
 const icons = { tools: Wrench, firmware: Cpu, about: CircleUserRound }
@@ -12,38 +12,48 @@ const FirmwareCatalog = defineAsyncComponent(() => import('./components/Firmware
 const page = shallowRef(readPage())
 const main = ref<HTMLElement>()
 const uploading = ref(false)
-const unseenResult = ref(false)
+const uploadPath = ref('')
+const firmwareTitle = ref('')
 const year = new Date().getFullYear()
 
 function uploadState(busy: boolean) {
   uploading.value = busy
   // Keep the result (including copyable errors) if the user switched sections.
-  unseenResult.value = !busy && page.value.id !== 'firmware'
+  if (busy) uploadPath.value = page.value.path
+  else if (page.value.id === 'firmware') uploadPath.value = ''
 }
 
-function readPage(): Page {
+function readPage() {
   const legacy = location.hash === '#home' ? home : pages.find(item => location.hash === '#' + item.id)
   if (legacy) {
     history.replaceState(history.state, '', legacy.path + location.search)
     return legacy
   }
-  const path = location.pathname.replace(/\/(index\.html)?$/, '') + '/'
-  return pages.find(item => item.path === path) ?? home
+  return pageAt(location.pathname)
 }
 
 function changePage() {
   page.value = readPage()
-  if (page.value.id === 'firmware') unseenResult.value = false
+  if (page.value.id === 'firmware' && uploadPath.value) {
+    // Restore the installer without overwriting the catalog history entry.
+    if (page.value.path !== uploadPath.value) {
+      history.pushState(null, '', uploadPath.value + location.search)
+      page.value = pageAt(uploadPath.value)
+    }
+    if (!uploading.value) uploadPath.value = ''
+  }
   main.value?.focus({ preventScroll: true })
   window.scrollTo(0, 0)
 }
 
-function navigate(event: MouseEvent, target: Page) {
+function navigate(event: MouseEvent) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
+  const { pathname } = event.currentTarget as HTMLAnchorElement
+  const path = pathname === firmware.path && uploadPath.value ? uploadPath.value : pathname
   // Keep the Vue app mounted so switching views doesn't interrupt a firmware upload.
-  if (location.pathname !== target.path || location.hash) {
-    history.pushState(null, '', target.path + location.search)
+  if (location.pathname !== path || location.hash) {
+    history.pushState(null, '', path + location.search)
   }
   changePage()
 }
@@ -71,7 +81,8 @@ function switchTheme() {
 
 watchEffect(() => {
   document.documentElement.dataset['theme'] = light.value ? 'light' : 'dark'
-  document.title = page.value.title + ' · The Last Outpost Workshop'
+  const title = page.value.id === 'firmware' && firmwareTitle.value ? firmwareTitle.value : page.value.title
+  document.title = title + ' · The Last Outpost Workshop'
 })
 </script>
 
@@ -79,13 +90,13 @@ watchEffect(() => {
   <a href="#main" class="skip-link" @click.prevent="main?.focus()">Skip to content</a>
   <header class="site-header">
     <div class="container-pad header-inner">
-      <a :href="home.path" class="brand" aria-label="The Last Outpost Workshop home" @click="navigate($event, home)">
+      <a :href="home.path" class="brand" aria-label="The Last Outpost Workshop home" @click="navigate">
         <img src="/favicon.svg" width="42" height="46" alt="" />
         <span>The Last Outpost<span class="brand-subtitle">Workshop</span></span>
       </a>
 
       <nav class="primary-nav" aria-label="Main">
-        <a v-for="item in pages" :key="item.id" :href="item.path" @click="navigate($event, item)"
+        <a v-for="item in pages" :key="item.id" :href="item.path" @click="navigate"
           :aria-current="item.id === page.id ? 'page' : undefined">
           <component :is="icons[item.id]" :size="18" aria-hidden="true" />
           {{ item.title }}
@@ -110,8 +121,14 @@ watchEffect(() => {
 
   <main id="main" ref="main" class="container-pad grow" tabindex="-1">
     <MakerTools v-show="page.id === 'tools'" :active="page.id === 'tools'" />
-    <FirmwareCatalog v-if="page.id === 'firmware' || uploading || unseenResult" v-show="page.id === 'firmware'"
-      :active="page.id === 'firmware'" @busy="uploadState" />
+    <FirmwareCatalog v-if="page.id === 'firmware' || uploadPath" v-show="page.id === 'firmware'"
+      :active="page.id === 'firmware'" :path="uploadPath || page.path"
+      @busy="uploadState" @navigate="navigate" @title="firmwareTitle = $event" />
+
+    <section v-if="page.id === 'missing'" class="space-y-5">
+      <h1>Page not found</h1>
+      <a :href="home.path" class="button primary" @click="navigate">Workshop home</a>
+    </section>
 
     <section v-if="page.id === 'about'" aria-labelledby="about-heading">
       <header class="page-heading">

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { loadCatalog, parseCatalog } from '../src/firmwareCatalog.ts'
 import { boardImages } from '../src/boardImages.ts'
+import { boardOptions, filterFirmware } from '../src/firmwareFilters.ts'
+import { firmwarePath, pageAt } from '../src/pages.ts'
 
 function project(id = 'demo', version = '1.0.0', channel = 'stable') {
   const base = '/firmware-releases/firmware/' + id + '/' + version + '/'
@@ -29,6 +31,54 @@ function project(id = 'demo', version = '1.0.0', channel = 'stable') {
 }
 
 const catalog = (...releases) => ({ schemaVersion: 2, releases })
+
+test('filters by hardware model across titles without changing the installer choices', () => {
+  const [both, single] = parseCatalog(catalog(project(), project('another')))
+  const [cap, res] = both.choices
+  cap.hardware.model = 'Display-C'
+  res.hardware.model = 'Display-R'
+  single.choices = [single.choices[0]]
+  single.choices[0].hardware.model = 'Display-C'
+  single.choices[0].board.name = 'Different variant label'
+  single.choices[0].board.id = 'another-build'
+  const projects = [both, single]
+  const options = boardOptions(projects)
+  assert.deepEqual(options.map(([, label]) => label), ['Display-C', 'Display-R'])
+  const [[capacitive], [resistive]] = options
+  assert.deepEqual(filterFirmware(projects, '', ''), projects)
+  assert.deepEqual(filterFirmware(projects, capacitive, 'games GT911'), projects)
+  assert.deepEqual(filterFirmware(projects, resistive, 'demo'), [both])
+  assert.deepEqual(filterFirmware(projects, resistive, 'GT911'), [])
+  assert.deepEqual(both.choices, [cap, res])
+})
+
+test('distinguishes touch controllers when a board family has no model numbers', () => {
+  const projects = parseCatalog(catalog(project(), project('other')))
+  assert.deepEqual(boardOptions(projects).map(([, label]) => label), ['Display · GT911', 'Display · XPT2046'])
+})
+
+test('stable firmware URLs survive upgrades and prerelease URLs identify the exact version', () => {
+  const stable = firmwarePath(project('sugar-rush'))
+  assert.equal(stable, '/firmware/sugar-rush/')
+  assert.equal(firmwarePath(project('sugar-rush', '2.0.0')), stable)
+  assert.equal(firmwarePath(project('sugar-rush', '2.1.0-beta.1', 'beta')), stable + '2.1.0-beta.1/')
+  assert.equal(firmwarePath(singleProject('0.6-rc.1', 'rc')), '/firmware/timer/0.6-rc.1/')
+  for (const path of [stable, stable.slice(0, -1), stable + 'index.html']) {
+    assert.equal(pageAt(path).id, 'firmware')
+    assert.equal(pageAt(path).path, stable)
+  }
+  assert.equal(pageAt('/firmware').path, '/firmware/')
+  assert.equal(pageAt('/firmware-releases/').id, 'missing')
+  assert.equal(pageAt('/makertools/').id, 'tools')
+  assert.equal(pageAt('/about/index.html').id, 'about')
+})
+
+test('unsafe catalog segments cannot become output paths', () => {
+  for (const id of ['..', '/about', 'a/b', 'a%2fb', 'a\\b']) {
+    assert.throws(() => firmwarePath(project(id)), /Invalid firmware path/)
+  }
+  assert.throws(() => firmwarePath(project('demo', '../other', 'rc')), /Invalid firmware path/)
+})
 
 function singleProject(version = '0.5', channel = 'stable') {
   const row = project('timer', version, channel)

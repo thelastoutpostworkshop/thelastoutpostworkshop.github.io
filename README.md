@@ -19,7 +19,9 @@ The tool thumbnails come from [ESP Pinout Explorer](https://thelastoutpostworksh
 
 ## Workshop firmware
 
-The [firmware page](https://thelastoutpostworkshop.github.io/firmware/) fetches the [public v2 catalog](https://thelastoutpostworkshop.github.io/firmware-releases/catalog.json) when opened. It shows stable releases first. Visitors can opt into prereleases when available, search project or board details, and start 10-second previews on demand. A preferred board is a recommendation. Every installation still requires an explicit board selection and overwrite confirmation.
+The [firmware page](https://thelastoutpostworkshop.github.io/firmware/) fetches the [public v2 catalog](https://thelastoutpostworkshop.github.io/firmware-releases/catalog.json) when opened. Use **All boards** to filter by model, then search within the results. Visitors can opt into prereleases when available and start 10-second previews on demand. Filtering only affects the catalog. Every installation still requires an explicit board selection and overwrite confirmation.
+
+Each title and **View firmware** link opens a shareable page. Stable links such as `/firmware/sugar-rush/` follow the latest stable release. Prerelease paths include the exact version, for example `/firmware/sugar-rush/4.1.0-beta.1/`. Returning to the catalog keeps the current search and board filter.
 
 When a release includes a valid `youtubeUrl`, its catalog card and project page show a **YouTube demo** link. It opens in a new tab and preserves the video's start time. The 10-second GIF preview works independently.
 
@@ -63,10 +65,12 @@ npm run build
 npm run preview
 ```
 
-Tests use simulated downloads and a mock ESP loader. The production build runs Vue type checking and writes the site to `dist/`. Verify the published release on a test board before offering it to users.
+Tests use simulated downloads and a mock ESP loader. The production build runs Vue type checking and writes the site to `dist/`. To generate individual firmware HTML entries locally, set `FIRMWARE_CATALOG` to the path of a downloaded v2 catalog before running `npm run build`. The dev and preview servers support direct links without this file. Verify the published release on a test board before offering it to users.
 
 ## GitHub Pages
 
 Keep Vite's base path at `/` for this user site. In **Settings → Pages**, set the deployment source to **GitHub Actions**.
 
-Deployments are manual only. In **Actions → Deploy to GitHub Pages**, click **Run workflow**, select the branch to publish, and click **Run workflow** to confirm. The workflow installs dependencies, builds the site, and deploys `dist/`.
+Deployments are manual only. In **Actions → Deploy to GitHub Pages**, click **Run workflow**, select the branch to publish, and click **Run workflow** to confirm. The workflow installs dependencies, downloads the public catalog to generate an HTML entry for each firmware path, builds the site, and deploys `dist/`.
+
+New titles published between site deployments still open through the site's `404.html` fallback. Direct requests for those new paths return HTTP 404 until the next site deployment generates their HTML entries. Stable version updates reuse the existing path.

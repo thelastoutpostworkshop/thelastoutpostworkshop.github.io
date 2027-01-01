@@ -22,7 +22,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build site with firmware pages
+        env:
+          FIRMWARE_CATALOG: ${{ runner.temp }}/catalog.json
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 30 \
+            https://thelastoutpostworkshop.github.io/firmware-releases/catalog.json -o "$FIRMWARE_CATALOG"
+          npm run build
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
