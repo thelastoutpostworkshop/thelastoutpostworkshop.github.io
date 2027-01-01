@@ -14,8 +14,9 @@ const compatible = window.isSecureContext && 'serial' in navigator
 const boardIndex = ref(-1)
 const choice = computed(() => props.project.choices[boardIndex.value])
 const downloadBytes = computed(() => choice.value?.release.parts.reduce((sum, part) => sum + (part.size ?? 0), 0) ?? 0)
+// Use a root-relative base so Vite also matches newly added board images on Windows.
 const images = import.meta.glob<string>('./**/{front,back}.webp', {
-  base: '../assets/boards', eager: true, query: '?url', import: 'default'
+  base: '/src/assets/boards', eager: true, query: '?url', import: 'default'
 })
 const views = computed(() => boardImages(props.project.choices, images))
 const confirmed = ref(false)
