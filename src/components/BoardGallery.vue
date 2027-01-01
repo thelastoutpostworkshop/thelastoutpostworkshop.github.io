@@ -63,7 +63,7 @@ figcaption span { color: var(--muted); font-weight: 400; }
   cursor: zoom-in;
 }
 .thumbnail:is(:hover, :focus-visible) { color: var(--accent); border-color: var(--accent); }
-.thumbnail img { width: 100%; aspect-ratio: 1.8; max-height: 114px; object-fit: contain; }
+.thumbnail img { width: 100%; aspect-ratio: auto 1.8; max-height: 114px; object-fit: contain; }
 .thumbnail span, header { display: flex; align-items: center; justify-content: space-between; }
 .thumbnail span { font-size: .85rem; font-weight: 600; }
 :global(html:has(dialog.board-view[open])) { overflow: hidden; }
@@ -82,8 +82,8 @@ figcaption span { color: var(--muted); font-weight: 400; }
 .viewer img {
   margin: 16px auto 24px;
   width: 100%;
-  aspect-ratio: 1.6;
-  max-height: max(10rem, 100dvh - 13rem);
+  aspect-ratio: auto 1.6;
+  max-height: clamp(10rem, 100dvh - 13rem, 32rem);
   object-fit: contain;
 }
 .viewer .button { min-width: 6rem; min-height: 44px; }

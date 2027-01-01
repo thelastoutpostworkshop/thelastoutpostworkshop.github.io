@@ -33,7 +33,7 @@ The website stores board views in [src/assets/boards](src/assets/boards). Add tr
 
 For a distinct model, put both views in a subfolder named after the lowercase `board.model`, such as `jc4827w543/jc4827w543c/`. The app uses a complete model pair first, then the family pair. It shows shared images once above the choices and different images beside the corresponding boards. If neither pair exists, the gallery stays hidden. A release can still supply a separate identification photo.
 
-The JC4827W543 views use artwork from TheLastOutpostWorkshopStudio. The back shows the shared family marking. Use the model or order details to confirm the touch version.
+The JC4827W543 and Waveshare ESP32-S3-LCD-3.16 views use artwork from TheLastOutpostWorkshopStudio. The JC4827W543 back shows the shared family marking. Use the model or order details to confirm the touch version.
 
 ### After an upload
 
