@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowUpRight, CheckCircle2, CircleAlert, Code2, Cpu, FileText, Info, Star, Upload } from '@lucide/vue'
+import { ArrowUpRight, CheckCircle2, CircleAlert, Code2, Cpu, Info, Star, Upload } from '@lucide/vue'
 import type { CatalogChoice, CatalogProject } from '../firmwareCatalog'
 import { boardImages } from '../boardImages'
 import { uploadFailure, type UploadContext } from '../uploadReport'
@@ -121,12 +121,9 @@ async function upload() {
         </div>
       </FirmwarePreview>
       <p class="mt-2">{{ project.description }}</p>
-      <div class="links">
-        <a v-if="project.sourceUrl" :href="project.sourceUrl" target="_blank" rel="noopener noreferrer">
+      <div v-if="project.sourceUrl" class="links">
+        <a :href="project.sourceUrl" target="_blank" rel="noopener noreferrer">
           <Code2 :size="17" aria-hidden="true" /> Source code and help <ArrowUpRight :size="14" aria-hidden="true" />
-        </a>
-        <a v-if="project.releaseUrl" :href="project.releaseUrl" target="_blank" rel="noopener noreferrer">
-          <FileText :size="16" aria-hidden="true" /> GitHub release <ArrowUpRight :size="14" aria-hidden="true" />
         </a>
       </div>
       <details v-if="notes.length" class="mt-5">
