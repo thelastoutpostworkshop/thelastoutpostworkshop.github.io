@@ -61,26 +61,35 @@ function navigate(event: MouseEvent) {
 onMounted(() => {
   window.addEventListener('popstate', changePage)
   window.addEventListener('hashchange', changePage)
+  window.addEventListener('storage', syncTheme)
 })
 onUnmounted(() => {
   window.removeEventListener('popstate', changePage)
   window.removeEventListener('hashchange', changePage)
+  window.removeEventListener('storage', syncTheme)
 })
 
-const light = ref(false)
-try {
-  light.value = localStorage.getItem('workshop-theme') === 'light'
-} catch { /* Use the default when browser storage is unavailable. */ }
+const themeKey = 'workshop-theme'
+const light = ref(document.documentElement.dataset['theme'] === 'light')
+
+function syncTheme(event: StorageEvent) {
+  if (event.key === themeKey || event.key === null) light.value = event.newValue === 'light'
+}
 
 function switchTheme() {
   light.value = !light.value
   try {
-    localStorage.setItem('workshop-theme', light.value ? 'light' : 'dark')
+    localStorage.setItem(themeKey, light.value ? 'light' : 'dark')
   } catch { /* The theme can still change for this visit. */ }
 }
 
 watchEffect(() => {
   document.documentElement.dataset['theme'] = light.value ? 'light' : 'dark'
+  const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (color) color.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+})
+
+watchEffect(() => {
   const title = page.value.id === 'firmware' && firmwareTitle.value ? firmwareTitle.value : page.value.title
   document.title = title + ' · The Last Outpost Workshop'
 })

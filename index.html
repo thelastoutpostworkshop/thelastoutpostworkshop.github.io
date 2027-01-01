@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,6 +9,15 @@
       content="Explore The Last Outpost Workshop’s ESP32 and Arduino tools, watch tutorials, and install Workshop firmware over USB."
     />
     <meta name="theme-color" content="#0b1016" />
+    <script>
+      // Restore the saved theme before the stylesheet and Vue load.
+      try {
+        if (localStorage.getItem('workshop-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light'
+          document.querySelector('meta[name="theme-color"]').content = '#f4f7f9'
+        }
+      } catch { /* Keep the default when storage is unavailable. */ }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
